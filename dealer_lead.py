@@ -34,6 +34,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import sys
 import time
 from dataclasses import dataclass, field, asdict
@@ -183,14 +184,28 @@ def wait_settled(page: Page, timeout_ms: int = 8000) -> None:
     page.wait_for_timeout(600)
 
 
+LAST_GOTO_ERROR = ""
+LAST_GOTO_STATUS = 0
+
+
 def goto(page: Page, url: str, timeout_ms: int = 45000) -> bool:
+    global LAST_GOTO_ERROR, LAST_GOTO_STATUS
+    LAST_GOTO_ERROR = ""
+    LAST_GOTO_STATUS = 0
     try:
-        page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+        response = page.goto(url, wait_until="domcontentloaded",
+                             timeout=timeout_ms)
+        if response is not None:
+            LAST_GOTO_STATUS = response.status
     except PlaywrightTimeoutError:
         # A slow page may still have rendered enough to work with.
         if not page.url or page.url == "about:blank":
+            LAST_GOTO_ERROR = f"timeout after {timeout_ms} ms"
             return False
-    except Exception:
+    except Exception as exc:
+        # Keep the concrete network error (DNS, TLS, tunnel, reset…) so a
+        # BLOCKED report says *why* instead of just "did not load".
+        LAST_GOTO_ERROR = str(exc).splitlines()[0][:200]
         return False
     wait_settled(page)
     return True
@@ -1106,7 +1121,8 @@ if (originalQuery) {
 
 
 def launch_browser(pw: Playwright, headed: bool,
-                   executable_path: str | None) -> Browser:
+                   executable_path: str | None,
+                   proxy_server: str | None = None) -> Browser:
     kwargs: dict = {
         "headless": not headed,
         "args": [
@@ -1118,6 +1134,13 @@ def launch_browser(pw: Playwright, headed: bool,
     }
     if executable_path:
         kwargs["executable_path"] = executable_path
+    if proxy_server:
+        kwargs["proxy"] = {"server": proxy_server}
+    # Escape hatch for corporate/sandbox networks that need extra Chromium
+    # flags (e.g. a pinned proxy CA). Unset on a normal network.
+    extra = os.environ.get("DEALER_LEAD_CHROME_ARGS")
+    if extra:
+        kwargs["args"].extend(shlex.split(extra))
     # In sandboxed/container environments Chromium needs --no-sandbox.
     if os.environ.get("DEALER_LEAD_NO_SANDBOX") == "1" or \
             Path("/.dockerenv").exists():
@@ -1150,13 +1173,14 @@ def new_context(browser: Browser) -> BrowserContext:
 # --------------------------------------------------------------------------
 
 def run_once(homepage: str, headed: bool, screenshot_dir: Path | None,
-             executable_path: str | None) -> RunReport:
+             executable_path: str | None,
+             proxy_server: str | None = None) -> RunReport:
     report = RunReport(homepage=homepage)
     report.started_at = datetime.now(timezone.utc).isoformat()
     print(f"\n=== {homepage} ({'headed' if headed else 'headless'}) ===")
 
     with sync_playwright() as pw:
-        browser = launch_browser(pw, headed, executable_path)
+        browser = launch_browser(pw, headed, executable_path, proxy_server)
         context = new_context(browser)
         page = context.new_page()
         try:
@@ -1188,10 +1212,20 @@ def _run_flow(page: Page, report: RunReport) -> None:
     report.log("Opening homepage…")
     if not goto(page, report.homepage):
         report.outcome = "BLOCKED"
-        report.reason = "homepage did not load"
+        if "ERR_HTTP_RESPONSE_CODE_FAILURE" in LAST_GOTO_ERROR:
+            report.reason = ("bot wall on homepage: HTTP error response "
+                             f"({LAST_GOTO_ERROR})")
+        else:
+            report.reason = f"homepage did not load ({LAST_GOTO_ERROR})"
         return
     dismiss_overlays(page, report)
     wall = detect_bot_wall(page)
+    if not wall and LAST_GOTO_STATUS >= 400:
+        # A bare 403/429 with no usable page is a bot wall in practice
+        # (Cloudflare/DataDome), even when no challenge text renders.
+        wall = f"HTTP {LAST_GOTO_STATUS} on homepage"
+    if not wall and len(visible_text(page)) < 200:
+        wall = "homepage rendered essentially blank"
     if wall:
         report.log(f"Possible bot wall on homepage ({wall}); "
                    "waiting and reloading once…")
@@ -1199,6 +1233,10 @@ def _run_flow(page: Page, report: RunReport) -> None:
         goto(page, report.homepage)
         dismiss_overlays(page, report)
         wall = detect_bot_wall(page)
+        if not wall and LAST_GOTO_STATUS >= 400:
+            wall = f"HTTP {LAST_GOTO_STATUS} on homepage"
+        if not wall and len(visible_text(page)) < 200:
+            wall = "homepage rendered essentially blank"
         if wall:
             report.outcome = "BLOCKED"
             report.reason = f"bot wall on homepage: {wall}"
@@ -1209,46 +1247,55 @@ def _run_flow(page: Page, report: RunReport) -> None:
     report.log(f"Platform hint: {report.platform_hint}; "
                f"dealer ZIP: {report.dealer_zip or 'not found yet'}")
 
-    # -- 2. New-vehicle inventory -----------------------------------------
-    inventory_url = find_inventory_url(page, report)
-    if inventory_url:
-        if not goto(page, inventory_url):
-            inventory_url = None
-        else:
-            dismiss_overlays(page, report)
-            if not looks_like_inventory(page):
-                report.log("Homepage inventory link did not lead to an "
-                           "inventory listing; falling back to URL "
-                           "patterns.")
-                inventory_url = None
-    if not inventory_url:
-        origin = origin_of(report.homepage)
-        for path in INVENTORY_PATH_GUESSES:
-            candidate = origin + path
+    # -- 2/3. New-vehicle inventory, then pick a vehicle -------------------
+    # Candidate inventory pages: the best homepage link first, then the
+    # generic platform URL patterns. A candidate is only accepted once a
+    # vehicle link is actually found on it — some platforms render the
+    # listing late or sparsely, so a strict "looks like inventory" gate
+    # produced false negatives (e.g. DealerOn searchnew.aspx).
+    candidates: list[str] = []
+    homepage_link = find_inventory_url(page, report)
+    if homepage_link:
+        candidates.append(homepage_link)
+    origin = origin_of(report.homepage)
+    for path in INVENTORY_PATH_GUESSES:
+        candidate = origin + path
+        if candidate not in candidates:
+            candidates.append(candidate)
+
+    inventory_url = None
+    vehicle_url = None
+    for candidate in candidates:
+        if candidate != homepage_link:
             report.log(f"Trying inventory URL pattern: {candidate}")
-            if goto(page, candidate):
-                dismiss_overlays(page, report)
-                if looks_like_inventory(page):
-                    inventory_url = page.url
-                    break
-    if not inventory_url:
+        if not goto(page, candidate):
+            continue
+        if LAST_GOTO_STATUS >= 400:
+            report.log(f"Inventory candidate returned HTTP "
+                       f"{LAST_GOTO_STATUS}; skipping.")
+            continue
+        dismiss_overlays(page, report)
+        if detect_bot_wall(page):
+            continue
+        # Give JS-rendered listings a moment, then look for a vehicle.
+        page.wait_for_timeout(1500)
+        vehicle_url = find_vehicle_url(page, report)
+        if vehicle_url:
+            inventory_url = page.url
+            break
+        report.log("No vehicle link on that candidate; trying next.")
+    if not inventory_url or not vehicle_url:
         report.outcome = "BLOCKED"
-        report.reason = "could not find the new-vehicle inventory page"
+        report.reason = ("could not find a new-vehicle inventory page "
+                         "with a vehicle details link")
         return
-    report.inventory_url = page.url
+    report.inventory_url = inventory_url
     report.log(f"Inventory page: {report.inventory_url}")
     if not report.dealer_zip:
         report.dealer_zip = extract_dealer_zip(page)
-
-    # -- 3. Pick a vehicle -------------------------------------------------
-    vehicle_url = find_vehicle_url(page, report)
-    if not vehicle_url:
-        report.outcome = "BLOCKED"
-        report.reason = "no vehicle details link found on inventory page"
-        return
     if not goto(page, vehicle_url):
         report.outcome = "BLOCKED"
-        report.reason = "vehicle details page did not load"
+        report.reason = f"vehicle details page did not load ({LAST_GOTO_ERROR})"
         return
     dismiss_overlays(page, report)
     wall = detect_bot_wall(page)
@@ -1352,6 +1399,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="path to a Chrome/Chromium binary "
                              "(default: Playwright's bundled Chromium; "
                              "or set DEALER_LEAD_CHROME)")
+    parser.add_argument("--proxy-server", default=None,
+                        help="proxy URL for the browser, e.g. "
+                             "http://127.0.0.1:8080 (or set "
+                             "DEALER_LEAD_PROXY); not needed on a "
+                             "normal network")
     parser.add_argument("--no-headed-retry", action="store_true",
                         help="do not retry headed if headless is blocked "
                              "before submitting")
@@ -1368,8 +1420,11 @@ def main(argv: list[str] | None = None) -> int:
         else Path(args.screenshot_dir)
     executable_path = args.executable_path or \
         os.environ.get("DEALER_LEAD_CHROME") or None
+    proxy_server = args.proxy_server or \
+        os.environ.get("DEALER_LEAD_PROXY") or None
 
-    report = run_once(url, args.headed, screenshot_dir, executable_path)
+    report = run_once(url, args.headed, screenshot_dir, executable_path,
+                      proxy_server)
 
     # Layered fallback: many dealer platforms treat headless browsers
     # differently. If we were blocked *before* any submission happened,
@@ -1382,7 +1437,8 @@ def main(argv: list[str] | None = None) -> int:
         print("\nHeadless run hit a bot wall before submitting; "
               "retrying once with a headed browser…")
         try:
-            retry = run_once(url, True, screenshot_dir, executable_path)
+            retry = run_once(url, True, screenshot_dir, executable_path,
+                             proxy_server)
             retry.steps = report.steps + [
                 "[retry] headed retry after headless bot wall"
             ] + retry.steps
