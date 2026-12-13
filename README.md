@@ -154,6 +154,25 @@ page or any iframe. Only that evidence earns `CONFIRMED`. Form-gone-but-no-
 message is `SUBMITTED_UNCONFIRMED`; form-still-there-with-errors is
 `BLOCKED` with the error text quoted.
 
+## Web front end
+
+The same engine is also available as an end-to-end web app: paste a
+dealership homepage URL and watch each step run live, ending in the
+confirmation report with screenshot evidence.
+
+```bash
+python web_app.py            # http://localhost:8765
+```
+
+- **Run live** — runs `dealer_lead.run_once()` against the URL entered,
+  streaming the step trace to the page as it happens.
+- **Replay recorded run** — plays back a saved run from `results/`
+  (step trace, outcome, and evidence screenshot) with no network needed.
+
+`web_app.py` uses only the Python standard library and adds no behavior
+to the engine: the agent underneath remains the deterministic,
+zero-LLM-at-runtime script described above.
+
 ## Live test results
 
 <!-- RESULTS-TABLE: filled in after the live test pass -->

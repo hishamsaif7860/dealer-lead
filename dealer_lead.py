@@ -142,11 +142,19 @@ class RunReport:
     final_url: str | None = None
     screenshot: str | None = None
     steps: list[str] = field(default_factory=list)
+    # Optional live-progress hook (used by web_app.py to stream steps).
+    on_step: object = field(default=None, repr=False, compare=False)
 
     def log(self, message: str) -> None:
         stamp = datetime.now().strftime("%H:%M:%S")
-        self.steps.append(f"[{stamp}] {message}")
+        line = f"[{stamp}] {message}"
+        self.steps.append(line)
         print(f"  {message}", flush=True)
+        if callable(self.on_step):
+            try:
+                self.on_step(line)
+            except Exception:
+                pass
 
 
 # --------------------------------------------------------------------------
@@ -1174,8 +1182,10 @@ def new_context(browser: Browser) -> BrowserContext:
 
 def run_once(homepage: str, headed: bool, screenshot_dir: Path | None,
              executable_path: str | None,
-             proxy_server: str | None = None) -> RunReport:
+             proxy_server: str | None = None,
+             on_step=None) -> RunReport:
     report = RunReport(homepage=homepage)
+    report.on_step = on_step
     report.started_at = datetime.now(timezone.utc).isoformat()
     print(f"\n=== {homepage} ({'headed' if headed else 'headless'}) ===")
 
@@ -1449,7 +1459,9 @@ def main(argv: list[str] | None = None) -> int:
 
     print_summary(report)
     if args.json or args.report_file:
-        payload = json.dumps(asdict(report), indent=2)
+        data = asdict(report)
+        data.pop("on_step", None)
+        payload = json.dumps(data, indent=2)
         if args.json:
             print("\n" + payload)
         if args.report_file:
