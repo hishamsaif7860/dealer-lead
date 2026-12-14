@@ -131,6 +131,8 @@ class RunReport:
     finished_at: str = ""
     platform_hint: str = "unknown"
     dealer_zip: str | None = None
+    dealer_city: str | None = None
+    dealer_state: str | None = None
     inventory_url: str | None = None
     vehicle_url: str | None = None
     vehicle_title: str | None = None
@@ -302,6 +304,41 @@ def extract_dealer_zip(page: Page) -> str | None:
     return None
 
 
+def extract_dealer_location(page: Page) -> tuple[str | None, str | None]:
+    """Dealer city/state from JSON-LD or a 'City, ST ZIP' footer line.
+
+    Used only when a lead form *requires* city/state: the test lead then
+    carries the dealership's own city/state, mirroring the brief's rule
+    for the ZIP field.
+    """
+    try:
+        loc = page.evaluate(
+            """() => {
+              let city = null, state = null;
+              document.querySelectorAll('script[type="application/ld+json"]')
+                .forEach(s => {
+                  const c = s.textContent.match(
+                    /"addressLocality"\\s*:\\s*"([^"]+)"/);
+                  const r = s.textContent.match(
+                    /"addressRegion"\\s*:\\s*"([^"]+)"/);
+                  if (c && !city) city = c[1];
+                  if (r && !state) state = r[1];
+                });
+              return [city, state];
+            }"""
+        )
+        if loc and (loc[0] or loc[1]):
+            return loc[0], loc[1]
+    except Exception:
+        pass
+    text = visible_text(page)
+    m = re.search(r"([A-Z][A-Za-z.'-]*(?: [A-Z][A-Za-z.'-]*)*),\s*"
+                  r"([A-Z]{2})\s+\d{5}\b", text)
+    if m:
+        return m.group(1), m.group(2)
+    return None, None
+
+
 # --------------------------------------------------------------------------
 # Overlay / popup handling
 # --------------------------------------------------------------------------
@@ -439,6 +476,40 @@ def find_inventory_url(page: Page, report: RunReport) -> str | None:
             f"-> {best['href']} (score {scored[0][0]})"
         )
         return best["href"]
+
+
+def click_link_by_href(page: Page, href: str, report: RunReport) -> bool:
+    """Click the on-page anchor for `href` instead of goto()-ing it.
+
+    Clicking is the ordinary way a shopper reaches inventory: it carries
+    the referer and session cookies naturally, where a bare goto to the
+    same URL can look like a cold deep-link to bot management.
+    Returns True if the click navigated somewhere new.
+    """
+    before = page.url
+    try:
+        page.wait_for_timeout(1200)  # human-scale pacing
+        clicked = page.evaluate(
+            """(target) => {
+              const a = Array.from(document.querySelectorAll('a[href]'))
+                .find(el => el.href === target);
+              if (!a) return false;
+              a.scrollIntoView({block: 'center'});
+              a.click();
+              return true;
+            }""",
+            href,
+        )
+        if not clicked:
+            return False
+        for _ in range(20):
+            page.wait_for_timeout(500)
+            if page.url != before:
+                wait_settled(page)
+                return True
+        return False
+    except Exception:
+        return False
     report.log("No confident inventory link on homepage; "
                "trying generic platform URL patterns.")
     return None
@@ -548,6 +619,9 @@ CTA_PATTERNS = [
     (r"i'?m interested", 75),
     (r"ask (a question|about this)", 70),
     (r"contact (us|dealer|sales)", 65),
+    (r"^contact$", 58),
+    (r"more info|get more info", 60),
+    (r"send (us )?a message|message us", 55),
     (r"schedule (a )?test drive", 60),
     (r"email (us|dealer)", 55),
     (r"get started", 40),
@@ -677,8 +751,14 @@ def lead_form_score(form: dict) -> int:
                                "service appointment", "schedule service",
                                "parts order", "login", "sign in"]):
         score -= 60
+    # A form a human can actually see beats a hidden duplicate/template
+    # form with identical fields (DealerOn VDPs carry both). Weight by
+    # field visibility, not just the form's own box.
+    visible_kinds = [field_kind(f) for f in form["fields"] if f["visible"]]
+    if "email" in visible_kinds or "phone" in visible_kinds:
+        score += 25
     if not form["visible"]:
-        score -= 10
+        score -= 35
     return score
 
 
@@ -695,8 +775,13 @@ def find_lead_form(page: Page) -> tuple[Frame, dict] | None:
     return None
 
 
-def find_cta(page: Page) -> tuple[Frame, dict] | None:
-    """Best 'open the lead form' button/link on the page."""
+def find_cta(page: Page,
+             exclude: set[str] | None = None) -> tuple[Frame, dict] | None:
+    """Best 'open the lead form' button/link on the page.
+
+    `exclude` holds lowercase labels already tried, so successive calls
+    walk down the CTA ranking instead of repeating the best match.
+    """
     best: tuple[int, Frame, dict] | None = None
     for frame in frames_of(page):
         try:
@@ -713,6 +798,8 @@ def find_cta(page: Page) -> tuple[Frame, dict] | None:
                           .trim().replace(/\\s+/g, ' ').slice(0, 120),
                     href: el.href || '',
                     visible: r.width > 0 && r.height > 0,
+                    inNav: !!el.closest('header, nav, [role="banner"], ' +
+                                        '[role="navigation"]'),
                   };
                 }).filter(e => e.visible && e.text)"""
             )
@@ -720,10 +807,17 @@ def find_cta(page: Page) -> tuple[Frame, dict] | None:
             continue
         for el in elements:
             text = el["text"].lower()
+            if exclude and text in exclude:
+                continue
             if any(w in text for w in CTA_NEGATIVE):
                 continue
             for pattern, pts in CTA_PATTERNS:
                 if re.search(pattern, text):
+                    # Header/nav links ("Contact" in the menu) navigate
+                    # away from the vehicle; the same label in the
+                    # pricing rail opens the lead form. Penalize nav.
+                    if el.get("inNav"):
+                        pts -= 45
                     if best is None or pts > best[0]:
                         best = (pts, frame, el)
                     break
@@ -760,6 +854,23 @@ CTA_SELECTOR = ('button, a, [role="button"], input[type="button"], '
                 'input[type="submit"]')
 
 
+def scroll_page(page: Page) -> None:
+    """Scroll down and back up so lazy-rendered sections materialize."""
+    try:
+        page.evaluate(
+            """async () => {
+              const h = document.body.scrollHeight;
+              for (const y of [h * 0.35, h * 0.7, h, 0]) {
+                window.scrollTo(0, y);
+                await new Promise(r => setTimeout(r, 350));
+              }
+            }"""
+        )
+        page.wait_for_timeout(600)
+    except Exception:
+        pass
+
+
 def open_lead_form(page: Page, report: RunReport) -> tuple[Frame, dict] | None:
     """
     Strategy ladder:
@@ -768,6 +879,9 @@ def open_lead_form(page: Page, report: RunReport) -> tuple[Frame, dict] | None:
          look again — modal, slide-in, iframe, or a navigation;
       3. try the next-best CTAs if the first one led nowhere.
     """
+    # Some platforms only render the lead-form section once it scrolls
+    # into view (IntersectionObserver-gated). Scroll first, then look.
+    scroll_page(page)
     found = find_lead_form(page)
     if found and found[1]["visible"]:
         report.log("Lead form already present on the vehicle page.")
@@ -775,13 +889,11 @@ def open_lead_form(page: Page, report: RunReport) -> tuple[Frame, dict] | None:
 
     tried_texts: set[str] = set()
     for attempt in range(3):
-        cta = find_cta(page)
+        cta = find_cta(page, exclude=tried_texts)
         if not cta:
             break
         frame, el = cta
-        if el["text"] in tried_texts:
-            break
-        tried_texts.add(el["text"])
+        tried_texts.add(el["text"].lower())
         report.log(f"Clicking CTA \"{el['text']}\" to open the lead form "
                    f"(attempt {attempt + 1}).")
         dismiss_overlays(page, report)
@@ -789,9 +901,12 @@ def open_lead_form(page: Page, report: RunReport) -> tuple[Frame, dict] | None:
         if not click_element(frame, el["index"], CTA_SELECTOR):
             report.log("CTA click failed; trying next strategy.")
             continue
-        # Give a modal / iframe / navigation time to appear.
-        for _ in range(10):
-            page.wait_for_timeout(700)
+        # Give a modal / iframe / navigation time to appear. DealerOn
+        # lead modals can take several seconds to render their form.
+        for poll in range(20):
+            page.wait_for_timeout(750)
+            if poll == 6:
+                scroll_page(page)
             found = find_lead_form(page)
             if found and found[1]["visible"]:
                 report.log("Lead form opened after CTA click.")
@@ -803,11 +918,40 @@ def open_lead_form(page: Page, report: RunReport) -> tuple[Frame, dict] | None:
                 if found:
                     report.log("CTA navigated to a page with a lead form.")
                     return found
+                # Wrong turn (e.g. a nav link): go back to the vehicle
+                # page and try the next CTA instead of wandering.
+                report.log("CTA led to a page without a lead form; "
+                           "returning to the vehicle page.")
+                try:
+                    page.goto(before_url, timeout=45000,
+                              wait_until="domcontentloaded")
+                    wait_settled(page)
+                    dismiss_overlays(page, report)
+                except Exception:
+                    pass
                 break
     # Last resort: a form that exists but is not flagged visible
     # (some platforms keep it in a hidden container until JS shows it).
+    # Scroll it into view first — scroll-gated rendering may reveal it —
+    # then re-check before settling for the hidden copy.
     found = find_lead_form(page)
     if found:
+        frame, form = found
+        try:
+            frame.evaluate(
+                """(formIdx) => {
+                  const form = document.querySelectorAll('form')[formIdx];
+                  if (form) form.scrollIntoView({block: 'center'});
+                }""",
+                form["index"],
+            )
+            page.wait_for_timeout(1500)
+        except Exception:
+            pass
+        refreshed = find_lead_form(page)
+        if refreshed and refreshed[1]["visible"]:
+            report.log("Lead form became visible after scrolling to it.")
+            return refreshed
         report.log("Using lead form found in page markup (not flagged "
                    "visible).")
         return found
@@ -857,7 +1001,9 @@ def set_field_value(frame: Frame, form_index: int, field_index: int,
 
 
 def fill_lead_form(frame: Frame, form: dict, dealer_zip: str | None,
-                   report: RunReport) -> list[str]:
+                   report: RunReport,
+                   dealer_city: str | None = None,
+                   dealer_state: str | None = None) -> list[str]:
     """Fill the form with the test-lead details. Returns problems found."""
     problems: list[str] = []
     values = {
@@ -868,6 +1014,12 @@ def fill_lead_form(frame: Frame, form: dict, dealer_zip: str | None,
         "email": LEAD["email"],
         "zip": dealer_zip or "",
     }
+    # City/state only when the form requires them (brief specifies
+    # name/phone/email/ZIP; dealer city/state mirrors the ZIP rule).
+    required_values = {
+        "city": dealer_city or "",
+        "state": dealer_state or "",
+    }
     filled: list[str] = []
     for idx, field_info in enumerate(form["fields"]):
         kind = field_kind(field_info)
@@ -876,6 +1028,13 @@ def fill_lead_form(frame: Frame, form: dict, dealer_zip: str | None,
                 filled.append(kind)
             else:
                 problems.append(f"could not fill {kind}")
+        elif kind in required_values and field_info["required"] \
+                and required_values[kind]:
+            if set_field_value(frame, form["index"], idx,
+                               required_values[kind]):
+                filled.append(kind)
+            else:
+                problems.append(f"could not fill required {kind}")
         elif kind == "zip" and field_info["required"] and not dealer_zip:
             problems.append("ZIP required but dealer ZIP not found on site")
         elif kind == "comments" and field_info["required"]:
@@ -886,22 +1045,33 @@ def fill_lead_form(frame: Frame, form: dict, dealer_zip: str | None,
             # otherwise the first real (non-placeholder) option.
             try:
                 chosen = frame.evaluate(
-                    """([formIdx, fieldIdx]) => {
+                    """([formIdx, fieldIdx, dealerState]) => {
                       const form = document.querySelectorAll('form')[formIdx];
                       const el = form.querySelectorAll(
                         'input, select, textarea')[fieldIdx];
                       if (!el || el.tagName !== 'SELECT') return null;
                       const opts = Array.from(el.options);
-                      const email = opts.find(o =>
-                        /email/i.test(o.text) && o.value);
-                      const pick = email || opts.find(o =>
-                        o.value && !/select|choose|please/i.test(o.text));
+                      // State dropdown: pick the dealer's own state.
+                      let pick = null;
+                      if (dealerState) {
+                        pick = opts.find(o => o.value &&
+                          (o.value.toUpperCase() ===
+                             dealerState.toUpperCase() ||
+                           o.text.trim().toUpperCase() ===
+                             dealerState.toUpperCase()));
+                      }
+                      if (!pick) {
+                        const email = opts.find(o =>
+                          /email/i.test(o.text) && o.value);
+                        pick = email || opts.find(o =>
+                          o.value && !/select|choose|please/i.test(o.text));
+                      }
                       if (!pick) return null;
                       el.value = pick.value;
                       el.dispatchEvent(new Event('change', {bubbles: true}));
                       return pick.text.trim();
                     }""",
-                    [form["index"], idx],
+                    [form["index"], idx, dealer_state or ""],
                 )
                 if chosen:
                     filled.append(f"select={chosen}")
@@ -945,6 +1115,17 @@ def fill_lead_form(frame: Frame, form: dict, dealer_zip: str | None,
     for required_kind in ("email", "phone"):
         if required_kind not in filled:
             problems.append(f"no {required_kind} field was filled")
+    # Surface any other required field left empty: a silent validation
+    # failure after submit looks exactly like "no confirmation", so the
+    # report must name what was missing.
+    filled_kinds = {k.split("=")[0].split(" ")[0] for k in filled}
+    for field_info in form["fields"]:
+        kind = field_kind(field_info)
+        if field_info["required"] and kind and kind not in filled_kinds \
+                and kind not in ("checkbox", "radio", "select"):
+            problems.append(
+                f"required {kind} field left empty "
+                f"(name={field_info['name']!r})")
     return problems
 
 
@@ -1038,6 +1219,37 @@ def submit_form(page: Page, frame: Frame, form: dict,
     if clicked:
         report.log(f"Clicked submit control: \"{clicked}\"")
         return True
+    # No visible submit button (hidden-container form). JS-click the
+    # form's real submit button anyway: site lead pipelines bind to the
+    # button's click handler, which requestSubmit() may not trigger.
+    try:
+        clicked = frame.evaluate(
+            """(formIdx) => {
+              const form = document.querySelectorAll('form')[formIdx];
+              if (!form) return null;
+              const buttons = Array.from(form.querySelectorAll(
+                'button, input[type="submit"], input[type="button"], ' +
+                '[role="button"]'));
+              const label = b => (b.innerText || b.value || '')
+                                   .trim().toLowerCase();
+              let target = buttons.find(b => b.type === 'submit' &&
+                !/search|login|sign in/.test(label(b)));
+              if (!target) {
+                target = buttons.find(b =>
+                  /submit|send|request|check availability|get (e-?price|quote|started)|contact|inquire|schedule/.test(label(b)));
+              }
+              if (!target) return null;
+              target.click();
+              return label(target) || target.type;
+            }""",
+            form["index"],
+        )
+    except Exception:
+        clicked = None
+    if clicked:
+        report.log(f"Clicked submit control (not flagged visible): "
+                   f"\"{clicked}\"")
+        return True
     # Last resort: requestSubmit() on the form itself.
     try:
         frame.evaluate(
@@ -1061,6 +1273,7 @@ def check_confirmation(page: Page, before_url: str,
     or a thank-you style URL — never assumed.
     """
     deadline = time.time() + wait_seconds
+    started = time.time()
     last_text = ""
     while time.time() < deadline:
         url = page.url.lower()
@@ -1078,7 +1291,9 @@ def check_confirmation(page: Page, before_url: str,
                     snippet = text[start:m.start() + 140] \
                         .replace("\n", " ").strip()
                     return "CONFIRMED", f"Success text on page: \"{snippet}\""
-        page.wait_for_timeout(1000)
+        # Poll fast at first: some platforms flash a thank-you in the
+        # modal, then redirect within a second.
+        page.wait_for_timeout(300 if time.time() - started < 6 else 1000)
     # No explicit confirmation. Distinguish "form gone / page changed"
     # (probably submitted) from "form still there with errors".
     still_has_form = find_lead_form(page) is not None
@@ -1278,12 +1493,19 @@ def _run_flow(page: Page, report: RunReport) -> None:
     for candidate in candidates:
         if candidate != homepage_link:
             report.log(f"Trying inventory URL pattern: {candidate}")
-        if not goto(page, candidate):
-            continue
-        if LAST_GOTO_STATUS >= 400:
-            report.log(f"Inventory candidate returned HTTP "
-                       f"{LAST_GOTO_STATUS}; skipping.")
-            continue
+        navigated = False
+        if candidate == homepage_link:
+            navigated = click_link_by_href(page, candidate, report)
+            if navigated:
+                report.log("Reached inventory by clicking the "
+                           "homepage link.")
+        if not navigated:
+            if not goto(page, candidate):
+                continue
+            if LAST_GOTO_STATUS >= 400:
+                report.log(f"Inventory candidate returned HTTP "
+                           f"{LAST_GOTO_STATUS}; skipping.")
+                continue
         dismiss_overlays(page, report)
         if detect_bot_wall(page):
             continue
@@ -1303,10 +1525,12 @@ def _run_flow(page: Page, report: RunReport) -> None:
     report.log(f"Inventory page: {report.inventory_url}")
     if not report.dealer_zip:
         report.dealer_zip = extract_dealer_zip(page)
-    if not goto(page, vehicle_url):
-        report.outcome = "BLOCKED"
-        report.reason = f"vehicle details page did not load ({LAST_GOTO_ERROR})"
-        return
+    if not click_link_by_href(page, vehicle_url, report):
+        if not goto(page, vehicle_url):
+            report.outcome = "BLOCKED"
+            report.reason = (f"vehicle details page did not load "
+                             f"({LAST_GOTO_ERROR})")
+            return
     dismiss_overlays(page, report)
     wall = detect_bot_wall(page)
     if wall:
@@ -1344,7 +1568,12 @@ def _run_flow(page: Page, report: RunReport) -> None:
     )
     report.log(f"Lead form: {report.form_description}")
 
-    problems = fill_lead_form(frame, form, report.dealer_zip, report)
+    if not report.dealer_city and not report.dealer_state:
+        report.dealer_city, report.dealer_state = \
+            extract_dealer_location(page)
+    problems = fill_lead_form(frame, form, report.dealer_zip, report,
+                              dealer_city=report.dealer_city,
+                              dealer_state=report.dealer_state)
     if problems:
         report.log(f"Fill problems: {'; '.join(problems)}")
 
