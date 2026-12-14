@@ -1,0 +1,22 @@
+{
+  "homepage": "https://www.heritagechevrolet.com",
+  "started_at": "2026-12-14T19:36:35.601043+00:00",
+  "finished_at": "2026-12-14T19:36:41.776247+00:00",
+  "platform_hint": "unknown",
+  "dealer_zip": null,
+  "dealer_city": null,
+  "dealer_state": null,
+  "inventory_url": null,
+  "vehicle_url": null,
+  "vehicle_title": null,
+  "vehicle_vin": null,
+  "form_description": null,
+  "outcome": "BLOCKED",
+  "reason": "homepage did not load (Page.goto: net::ERR_EMPTY_RESPONSE at https://www.heritagechevrolet.com/)",
+  "evidence": "",
+  "final_url": "about:blank",
+  "screenshot": "evidence/www-heritagechevrolet-com-blocked.png",
+  "steps": [
+    "[19:36:36] Opening homepage\u2026"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "homepage": "https://www.planetford45.com",
+  "started_at": "2026-12-14T19:23:47.095708+00:00",
+  "finished_at": "2026-12-14T19:23:49.531832+00:00",
+  "platform_hint": "unknown",
+  "dealer_zip": null,
+  "inventory_url": null,
+  "vehicle_url": null,
+  "vehicle_title": null,
+  "vehicle_vin": null,
+  "form_description": null,
+  "outcome": "BLOCKED",
+  "reason": "bot wall on homepage: HTTP error response (Page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at https://www.planetford45.com/)",
+  "evidence": "",
+  "final_url": "about:blank",
+  "screenshot": "evidence/www-planetford45-com-blocked.png",
+  "steps": [
+    "[19:23:38] Opening homepage\u2026",
+    "[19:23:40] Possible bot wall on homepage (HTTP 403 on homepage); waiting and reloading once\u2026",
+    "[retry] headed retry after headless bot wall",
+    "[19:23:48] Opening homepage\u2026"
+  ]
+}

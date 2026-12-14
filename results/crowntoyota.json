@@ -1,0 +1,31 @@
+{
+  "homepage": "https://www.crowntoyota.com",
+  "started_at": "2026-12-14T19:33:14.804965+00:00",
+  "finished_at": "2026-12-14T19:34:48.299299+00:00",
+  "platform_hint": "DealerOn",
+  "dealer_zip": "91761",
+  "inventory_url": "https://www.crowntoyota.com/searchnew.aspx",
+  "vehicle_url": "https://www.crowntoyota.com/new-Ontario-2027-Toyota-Corolla+LE-+-JTDB4MEE7V3054118",
+  "vehicle_title": "2027 Toyota Corolla LE Ontario CA | Crown Toyota JTDB4MEE7V3054118",
+  "vehicle_vin": "JTDB4MEE7V3054118",
+  "form_description": "form fields: address, comments, email, first_name, full_name, last_name, other, phone, state",
+  "outcome": "SUBMITTED_UNCONFIRMED",
+  "reason": "",
+  "evidence": "Form disappeared after submit but no explicit success message was observed.",
+  "final_url": "https://www.crowntoyota.com/contactus.aspx",
+  "screenshot": "evidence/www-crowntoyota-com-submitted_unconfirmed.png",
+  "steps": [
+    "[19:33:16] Opening homepage\u2026",
+    "[19:33:39] Platform hint: DealerOn; dealer ZIP: 91761",
+    "[19:33:39] Inventory link found on homepage: \"Search New Inventory\" -> https://www.crowntoyota.com/searchnew.aspx (score 115)",
+    "[19:34:00] Vehicle link found: \"2027 Toyota Corolla LE\" -> https://www.crowntoyota.com/new-Ontario-2027-Toyota-Corolla+LE-+-JTDB4MEE7V3054118 (score 50)",
+    "[19:34:00] Inventory page: https://www.crowntoyota.com/searchnew.aspx",
+    "[19:34:15] Vehicle: 2027 Toyota Corolla LE Ontario CA | Crown Toyota JTDB4MEE7V3054118 (VIN JTDB4MEE7V3054118)",
+    "[19:34:18] Clicking CTA \"CONTACT\" to open the lead form (attempt 1).",
+    "[19:34:22] Lead form opened after CTA click.",
+    "[19:34:22] Lead form: form fields: address, comments, email, first_name, full_name, last_name, other, phone, state",
+    "[19:34:22] Filled fields: full_name, first_name, last_name, email, phone, phone, phone",
+    "[19:34:22] Clicked submit control: \"let's talk\"",
+    "[19:34:47] Outcome: SUBMITTED_UNCONFIRMED \u2014 Form disappeared after submit but no explicit success message was observed."
+  ]
+}

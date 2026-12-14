@@ -1,0 +1,33 @@
+{
+  "homepage": "https://www.jupiterchev.com",
+  "started_at": "2026-12-14T19:12:19.208258+00:00",
+  "finished_at": "2026-12-14T19:15:00.483382+00:00",
+  "platform_hint": "DealerOn",
+  "dealer_zip": "75041",
+  "inventory_url": "https://www.jupiterchev.com/searchnew.aspx",
+  "vehicle_url": "https://www.jupiterchev.com/new-Garland-2026-Chevrolet-Trax-LT-KL77LHEP7TC160600",
+  "vehicle_title": "2026 Chevrolet Trax LT Garland TX | Jupiter Chevrolet KL77LHEP7TC160600",
+  "vehicle_vin": "KL77LHEP7TC160600",
+  "form_description": "form fields: comments, email, first_name, last_name, phone",
+  "outcome": "SUBMITTED_UNCONFIRMED",
+  "reason": "",
+  "evidence": "Submit was clicked; form remained visible with no success or error message observed within the wait window.",
+  "final_url": "https://www.jupiterchev.com/new-Garland-2026-Chevrolet-Trax-LT-KL77LHEP7TC160600",
+  "screenshot": "evidence/www-jupiterchev-com-submitted_unconfirmed.png",
+  "steps": [
+    "[19:12:19] Opening homepage\u2026",
+    "[19:12:50] Platform hint: DealerOn; dealer ZIP: 75041",
+    "[19:12:50] Inventory link found on homepage: \"Search New Inventory\" -> https://www.jupiterchev.com/searchnew.aspx (score 115)",
+    "[19:13:50] No vehicle link on that candidate; trying next.",
+    "[19:13:50] Trying inventory URL pattern: https://www.jupiterchev.com/new-inventory/index.htm",
+    "[19:14:06] Vehicle link found: \"View Details\" -> https://www.jupiterchev.com/new-Garland-2026-Chevrolet-Trax-LT-KL77LHEP7TC160600 (score 45)",
+    "[19:14:06] Inventory page: https://www.jupiterchev.com/searchnew.aspx",
+    "[19:14:22] Vehicle: 2026 Chevrolet Trax LT Garland TX | Jupiter Chevrolet KL77LHEP7TC160600 (VIN KL77LHEP7TC160600)",
+    "[19:14:22] Clicking CTA \"I'm Interested\" to open the lead form (attempt 1).",
+    "[19:14:31] Using lead form found in page markup (not flagged visible).",
+    "[19:14:31] Lead form: form fields: comments, email, first_name, last_name, phone",
+    "[19:14:32] Filled fields: first_name, last_name, email, phone, phone",
+    "[19:14:32] Submitted via form.requestSubmit() fallback.",
+    "[19:14:58] Outcome: SUBMITTED_UNCONFIRMED \u2014 Submit was clicked; form remained visible with no success or error message observed within the wait window."
+  ]
+}

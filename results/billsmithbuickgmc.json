@@ -1,0 +1,32 @@
+{
+  "homepage": "https://www.billsmithbuickgmc.com",
+  "started_at": "2026-12-14T19:40:06.930353+00:00",
+  "finished_at": "2026-12-14T19:42:11.438467+00:00",
+  "platform_hint": "DealerOn",
+  "dealer_zip": "35055",
+  "dealer_city": null,
+  "dealer_state": null,
+  "inventory_url": null,
+  "vehicle_url": null,
+  "vehicle_title": null,
+  "vehicle_vin": null,
+  "form_description": null,
+  "outcome": "BLOCKED",
+  "reason": "could not find a new-vehicle inventory page with a vehicle details link",
+  "evidence": "",
+  "final_url": "chrome-error://chromewebdata/",
+  "screenshot": "evidence/www-billsmithbuickgmc-com-blocked.png",
+  "steps": [
+    "[19:40:07] Opening homepage\u2026",
+    "[19:41:09] Platform hint: DealerOn; dealer ZIP: 35055",
+    "[19:41:09] Inventory link found on homepage: \"Search New Inventory\" -> https://www.billsmithbuickgmc.com/searchnew.aspx (score 115)",
+    "[19:41:30] Trying inventory URL pattern: https://www.billsmithbuickgmc.com/new-inventory/index.htm",
+    "[19:41:43] Trying inventory URL pattern: https://www.billsmithbuickgmc.com/new-vehicles/",
+    "[19:41:44] Trying inventory URL pattern: https://www.billsmithbuickgmc.com/new-inventory/",
+    "[19:41:45] Trying inventory URL pattern: https://www.billsmithbuickgmc.com/inventory/new/",
+    "[19:41:50] Trying inventory URL pattern: https://www.billsmithbuickgmc.com/VehicleSearchResults?search=new",
+    "[19:42:03] Trying inventory URL pattern: https://www.billsmithbuickgmc.com/new-cars/",
+    "[19:42:04] Trying inventory URL pattern: https://www.billsmithbuickgmc.com/inventory/?type=new",
+    "[19:42:05] Trying inventory URL pattern: https://www.billsmithbuickgmc.com/new/"
+  ]
+}

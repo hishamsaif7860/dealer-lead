@@ -1,0 +1,24 @@
+{
+  "homepage": "https://www.fletcherjones.com",
+  "started_at": "2026-12-14T19:24:11.799755+00:00",
+  "finished_at": "2026-12-14T19:24:22.323970+00:00",
+  "platform_hint": "unknown",
+  "dealer_zip": null,
+  "inventory_url": null,
+  "vehicle_url": null,
+  "vehicle_title": null,
+  "vehicle_vin": null,
+  "form_description": null,
+  "outcome": "BLOCKED",
+  "reason": "bot wall on homepage: HTTP 403 on homepage",
+  "evidence": "Sorry, you have been blocked You are unable to access retail.websites.dealerinspire.com Why have I been blocked?  This website is using a security service to protect itself from online attacks. The action you just performed triggered the security solution. There are several actions that could trigge",
+  "final_url": "https://www.fletcherjones.com/",
+  "screenshot": "evidence/www-fletcherjones-com-blocked.png",
+  "steps": [
+    "[19:23:57] Opening homepage\u2026",
+    "[19:24:04] Possible bot wall on homepage (HTTP 403 on homepage); waiting and reloading once\u2026",
+    "[retry] headed retry after headless bot wall",
+    "[19:24:13] Opening homepage\u2026",
+    "[19:24:15] Possible bot wall on homepage (HTTP 403 on homepage); waiting and reloading once\u2026"
+  ]
+}

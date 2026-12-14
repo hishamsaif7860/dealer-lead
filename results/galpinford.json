@@ -1,0 +1,22 @@
+{
+  "homepage": "https://www.galpinford.com",
+  "started_at": "2026-12-14T19:42:20.398561+00:00",
+  "finished_at": "2026-12-14T19:42:41.544995+00:00",
+  "platform_hint": "unknown",
+  "dealer_zip": null,
+  "dealer_city": null,
+  "dealer_state": null,
+  "inventory_url": null,
+  "vehicle_url": null,
+  "vehicle_title": null,
+  "vehicle_vin": null,
+  "form_description": null,
+  "outcome": "BLOCKED",
+  "reason": "homepage did not load (Page.goto: net::ERR_EMPTY_RESPONSE at https://www.galpinford.com/)",
+  "evidence": "",
+  "final_url": "about:blank",
+  "screenshot": "evidence/www-galpinford-com-blocked.png",
+  "steps": [
+    "[19:42:21] Opening homepage\u2026"
+  ]
+}

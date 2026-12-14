@@ -1,0 +1,30 @@
+{
+  "homepage": "https://www.longotoyota.com",
+  "started_at": "2026-12-14T19:15:09.731018+00:00",
+  "finished_at": "2026-12-14T19:16:33.791094+00:00",
+  "platform_hint": "DealerOn",
+  "dealer_zip": "91731",
+  "inventory_url": "https://www.longotoyota.com/searchnew.aspx",
+  "vehicle_url": "https://www.longotoyota.com/new-El+Monte-2027-Toyota-Corolla+LE-+-JTDB4MEE2V3056827",
+  "vehicle_title": "2027 Toyota Corolla for Sale in El Monte, CA | Longo Toyota",
+  "vehicle_vin": "JTDB4MEE2V3056827",
+  "form_description": "form fields: comments, email, first_name, last_name, phone, zip",
+  "outcome": "SUBMITTED_UNCONFIRMED",
+  "reason": "",
+  "evidence": "Submit was clicked; form remained visible with no success or error message observed within the wait window.",
+  "final_url": "https://www.longotoyota.com/new-El+Monte-2027-Toyota-Corolla+LE-+-JTDB4MEE2V3056827",
+  "screenshot": "evidence/www-longotoyota-com-submitted_unconfirmed.png",
+  "steps": [
+    "[19:15:11] Opening homepage\u2026",
+    "[19:15:35] Platform hint: DealerOn; dealer ZIP: 91731",
+    "[19:15:36] Inventory link found on homepage: \"Search New Inventory\" -> https://www.longotoyota.com/searchnew.aspx (score 115)",
+    "[19:15:54] Vehicle link found: \"2027 Toyota Corolla LE\" -> https://www.longotoyota.com/new-El+Monte-2027-Toyota-Corolla+LE-+-JTDB4MEE2V3056827 (score 50)",
+    "[19:15:54] Inventory page: https://www.longotoyota.com/searchnew.aspx",
+    "[19:16:07] Vehicle: 2027 Toyota Corolla for Sale in El Monte, CA | Longo Toyota (VIN JTDB4MEE2V3056827)",
+    "[19:16:07] Using lead form found in page markup (not flagged visible).",
+    "[19:16:07] Lead form: form fields: comments, email, first_name, last_name, phone, zip",
+    "[19:16:07] Filled fields: first_name, last_name, email, phone, zip, phone",
+    "[19:16:07] Submitted via form.requestSubmit() fallback.",
+    "[19:16:33] Outcome: SUBMITTED_UNCONFIRMED \u2014 Submit was clicked; form remained visible with no success or error message observed within the wait window."
+  ]
+}

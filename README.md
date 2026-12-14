@@ -175,13 +175,94 @@ zero-LLM-at-runtime script described above.
 
 ## Live test results
 
-<!-- RESULTS-TABLE: filled in after the live test pass -->
-_To be completed after the live test pass._
+Tested live on 2026-12-14 against 15 dealership sites (the 10 planned
+plus 5 extended). One test inquiry per site; a site where a submit was
+clicked is never retried. Outcomes use the definitions above —
+`CONFIRMED` requires observed success evidence, never an assumption.
+
+| Site | Platform | Outcome | Evidence |
+|------|----------|---------|----------|
+| jupiterchev.com | DealerOn | SUBMITTED_UNCONFIRMED | Submit clicked; form remained, no success/error observed |
+| longotoyota.com | DealerOn | SUBMITTED_UNCONFIRMED | Submit clicked; form remained, no success/error observed |
+| classicchevrolet.com | Dealer Inspire | BLOCKED | Cloudflare HTTP 403 on inventory pages |
+| galpinford.com | unknown | BLOCKED | No lead form found after CTA; retest: connection dropped (ERR_EMPTY_RESPONSE) |
+| claycooleychevrolet.com | Dealer Inspire | BLOCKED | HTTP 403 on inventory pages |
+| normreeves.com | Dealer Inspire | BLOCKED | Cloudflare "Sorry, you have been blocked" (headed retry also walled) |
+| planetford45.com | unknown | BLOCKED | HTTP 403 bot wall (headed retry also walled) |
+| fletcherjones.com | Dealer Inspire | BLOCKED | Cloudflare "Sorry, you have been blocked" (headed retry also walled) |
+| winterhavenhonda.com | Dealer Inspire | BLOCKED | Cloudflare "Sorry, you have been blocked" (headed retry also walled) |
+| victorvillechevrolet.com | Dealer.com | BLOCKED | Lead form reached and filled; CAPTCHA checkbox not passable by a normal click, so nothing was submitted |
+| raychevrolet.com | DealerOn | SUBMITTED_UNCONFIRMED | Real submit button clicked; site redirected to /contactus.aspx, which rendered a 404 page — no confirmation observable |
+| crowntoyota.com | DealerOn | SUBMITTED_UNCONFIRMED | Same DealerOn pattern: submit, redirect to /contactus.aspx 404 |
+| heritagechevrolet.com | unknown | BLOCKED | Homepage connection dropped (ERR_EMPTY_RESPONSE) |
+| chevroletofnaperville.com | DealerOn | BLOCKED | Inventory listings never rendered (testing-environment egress gate; see Blockers) |
+| billsmithbuickgmc.com | DealerOn | BLOCKED | Inventory listings never rendered (testing-environment egress gate; see Blockers) |
+
+**0 of 15 confirmed; 4 submitted but unconfirmed; 11 blocked.**
+The pipeline reached a filled lead form on 5 sites and clicked submit
+on 4. No site showed an observable confirmation: the two cleanest
+submits (Ray Chevrolet, Crown Toyota) redirected to a DealerOn
+confirmation route that rendered a 404 page, so they are reported
+`SUBMITTED_UNCONFIRMED` rather than assumed successful. Per-site JSON
+reports are in `results/` and final-state screenshots in `evidence/`.
 
 ## Blockers encountered
 
-<!-- BLOCKERS: filled in after the live test pass -->
-_To be completed after the live test pass._
+1. **Sandbox egress approvals (our testing environment, not the
+   dealers).** The first live pass (Dec 11) saturated a domain-approval
+   gate in our sandbox: 5/5 sites blocked, zero submissions. After the
+   approvals were cleared (Dec 14), Chromium still could not load any
+   site (`ERR_TUNNEL_CONNECTION_FAILED`) while `curl` worked: the
+   sandbox proxy requires a proactive `Proxy-Authorization` header on
+   CONNECT, which Chromium does not send. Fix: a small local proxy shim
+   that injects the auth header upstream, used through the tool's
+   documented `--proxy-server` option (the tool itself is unchanged
+   for this; on a normal network no proxy is needed). Mid-pass, fresh
+   dealer subresource domains generated new approval requests and the
+   queue re-saturated — captured directly in a screenshot
+   (`policy_denied`: "Too many approval requests are already pending
+   for this task"). That gated the inventory data APIs on the last
+   sites (listings never rendered). How this was checked: curl vs.
+   Chromium CONNECT comparisons, proxy response bodies, and the
+   screenshot evidence in `evidence/`.
+2. **DealerOn confirmation route renders 404 after submit.** On Ray
+   Chevrolet and Crown Toyota the tool opened the visible lead form,
+   filled it, and clicked the real submit button ("let's talk"). Both
+   sites then redirected to `/contactus.aspx`, which rendered "This
+   page cannot be found." Whether the lead was recorded server-side
+   cannot be observed from the browser, so both are reported
+   `SUBMITTED_UNCONFIRMED` — the tool never upgrades an unobserved
+   outcome to "confirmed," and never resubmits. Two earlier DealerOn
+   runs (Jupiter, Longo) submitted through a hidden duplicate form
+   via `requestSubmit()` with no observable effect; that failure drove
+   the fixes in (4). How results were checked: 25 s confirmation
+   polling for success text/redirects plus final-state screenshots.
+3. **Platform bot walls against a datacenter IP.** All five Dealer
+   Inspire sites returned Cloudflare blocks ("Sorry, you have been
+   blocked … retail.websites.dealerinspire.com"), including on the
+   tool's headed-browser retry — an IP-reputation wall, not a page
+   logic failure. Victorville Chevrolet (Dealer.com) presented an
+   explicit CAPTCHA checkbox on the lead form; one normal click (as a
+   human would) did not produce a token, so the run stopped before
+   submitting and reported `BLOCKED` — the tool does not use
+   CAPTCHA-solving services or bypass tricks. These walls are
+   expected to behave differently from a residential connection;
+   that is stated as an expectation, not a measured result.
+4. **Tool hardening driven by live testing.** Dec 11 offline testing
+   caught a scoring bug pre-live and added the proxy option, bot-wall
+   detection with headed retry, and the inventory-candidate vehicle
+   check. Dec 14 live runs added: field-visibility-weighted form
+   scoring (a visible form now decisively beats a hidden duplicate),
+   bare-"Contact" CTA support with a header/nav penalty and a
+   next-best-CTA walk (a nav "Contact" link once navigated away from
+   the vehicle), scroll-to-reveal for lazy-rendered form sections,
+   longer post-CTA polling, JS-clicking the form's real submit button
+   before the `requestSubmit()` fallback, click-through navigation
+   (clicking the homepage inventory link instead of a cold `goto`),
+   required city/state filling from the dealer's own location
+   (mirroring the ZIP rule), reporting of any required field left
+   empty, and faster confirmation polling in the first seconds after
+   submit. Offline heuristic tests pass after every change.
 
 ## Known limitations
 

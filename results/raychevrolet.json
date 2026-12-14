@@ -1,0 +1,31 @@
+{
+  "homepage": "https://www.raychevrolet.com",
+  "started_at": "2026-12-14T19:28:17.090822+00:00",
+  "finished_at": "2026-12-14T19:30:37.402060+00:00",
+  "platform_hint": "DealerOn",
+  "dealer_zip": "60020",
+  "inventory_url": "https://www.raychevrolet.com/searchnew.aspx",
+  "vehicle_url": "https://www.raychevrolet.com/new-Fox+Lake-2026-Chevrolet-Trax-FWD+4dr+LT-KL77LHEP9TC304860",
+  "vehicle_title": "2026 Chevrolet Trax FWD 4dr LT",
+  "vehicle_vin": "KL77LHEP9TC304860",
+  "form_description": "form fields: address, checkbox, comments, email, first_name, full_name, last_name, other, phone, state",
+  "outcome": "SUBMITTED_UNCONFIRMED",
+  "reason": "",
+  "evidence": "Form disappeared after submit but no explicit success message was observed.",
+  "final_url": "https://www.raychevrolet.com/contactus.aspx",
+  "screenshot": "evidence/www-raychevrolet-com-submitted_unconfirmed.png",
+  "steps": [
+    "[19:28:18] Opening homepage\u2026",
+    "[19:29:20] Platform hint: DealerOn; dealer ZIP: 60020",
+    "[19:29:20] Inventory link found on homepage: \"NEW INVENTORY\" -> https://www.raychevrolet.com/searchnew.aspx (score 115)",
+    "[19:29:51] Vehicle link found: \"View Details\" -> https://www.raychevrolet.com/new-Fox+Lake-2026-Chevrolet-Trax-FWD+4dr+LT-KL77LHEP9TC304860 (score 45)",
+    "[19:29:51] Inventory page: https://www.raychevrolet.com/searchnew.aspx",
+    "[19:30:06] Vehicle: 2026 Chevrolet Trax FWD 4dr LT (VIN KL77LHEP9TC304860)",
+    "[19:30:08] Clicking CTA \"Contact\" to open the lead form (attempt 1).",
+    "[19:30:11] Lead form opened after CTA click.",
+    "[19:30:11] Lead form: form fields: address, checkbox, comments, email, first_name, full_name, last_name, other, phone, state",
+    "[19:30:11] Filled fields: full_name, first_name, last_name, email, phone",
+    "[19:30:11] Clicked submit control: \"let's talk\"",
+    "[19:30:36] Outcome: SUBMITTED_UNCONFIRMED \u2014 Form disappeared after submit but no explicit success message was observed."
+  ]
+}

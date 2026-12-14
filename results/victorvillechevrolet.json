@@ -1,0 +1,33 @@
+{
+  "homepage": "https://www.victorvillechevrolet.com",
+  "started_at": "2026-12-14T19:26:17.827329+00:00",
+  "finished_at": "2026-12-14T19:27:13.225898+00:00",
+  "platform_hint": "Dealer.com (Cox Automotive)",
+  "dealer_zip": "92392",
+  "inventory_url": "https://www.vvchevy.com/new-inventory/all-new-chevrolet-vehicles.htm",
+  "vehicle_url": "https://www.vvchevy.com/new/Chevrolet/2026-Chevrolet-Trax-for-sale-victorville-ca-233fe641ac181c7f9d356bddf5dd2f40.htm",
+  "vehicle_title": "2026 Chevrolet Trax LS SUV",
+  "vehicle_vin": "KL77LFEP6TC195973",
+  "form_description": "form fields: comments, email, first_name, last_name, phone; action=/form/confirm.htm?formId=inventory-lead-eprice&pageAlias=INVENTORY_LEAD_EPRICE&formTrackingName=inventory-lead-eprice&formEventId=0d9cca33fed64642adc90c7847523beb",
+  "outcome": "BLOCKED",
+  "reason": "CAPTCHA challenge on lead form could not be passed with a normal checkbox click",
+  "evidence": "",
+  "final_url": "https://www.vvchevy.com/new/Chevrolet/2026-Chevrolet-Trax-for-sale-victorville-ca-233fe641ac181c7f9d356bddf5dd2f40.htm",
+  "screenshot": "evidence/www-victorvillechevrolet-com-blocked.png",
+  "steps": [
+    "[19:25:08] Opening homepage\u2026",
+    "[19:25:11] Possible bot wall on homepage (bot-wall text matched /access (to this page )?(has been )?denied/); waiting and reloading once\u2026",
+    "[retry] headed retry after headless bot wall",
+    "[19:26:18] Opening homepage\u2026",
+    "[19:26:38] Platform hint: Dealer.com (Cox Automotive); dealer ZIP: 92392",
+    "[19:26:38] Inventory link found on homepage: \"Search New Vehicles\" -> https://www.vvchevy.com/new-inventory/all-new-chevrolet-vehicles.htm (score 115)",
+    "[19:26:55] Vehicle link found: \"2026 Chevrolet Trax LS SUV\" -> https://www.vvchevy.com/new/Chevrolet/2026-Chevrolet-Trax-for-sale-victorville-ca-233fe641ac181c7f9d356bddf5dd2f40.htm (score 130)",
+    "[19:26:55] Inventory page: https://www.vvchevy.com/new-inventory/all-new-chevrolet-vehicles.htm",
+    "[19:27:07] Vehicle: 2026 Chevrolet Trax LS SUV (VIN KL77LFEP6TC195973)",
+    "[19:27:09] Clicking CTA \"Get Best Price\" to open the lead form (attempt 1).",
+    "[19:27:11] Lead form opened after CTA click.",
+    "[19:27:11] Lead form: form fields: comments, email, first_name, last_name, phone; action=/form/confirm.htm?formId=inventory-lead-eprice&pageAlias=INVENTORY_LEAD_EPRICE&formTrackingName=inventory-lead-eprice&formEventId=0d9cca33fed64642adc90c7847523beb",
+    "[19:27:12] Filled fields: first_name, last_name, email, phone",
+    "[19:27:12] Explicit CAPTCHA checkbox present on the form."
+  ]
+}
