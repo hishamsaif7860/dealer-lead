@@ -2,3 +2,8 @@
 __pycache__/
 *.pyc
 results/
+# Internal planning docs — not part of the submission repo
+LIVE_TEST_PLAN.md
+DEC14_FORK_PLAN.md
+SUBMISSION_EMAIL_DRAFT.md
+screenshots/
