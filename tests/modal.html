@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>2026 Example Truck — Example Dealer</title></head>
+<body>
+  <header><nav><a href="#">New Vehicles</a> <a href="#">Contact Us</a></nav></header>
+  <h1>NEW 2026 Example Truck XLT</h1>
+  <p>MSRP $41,995</p>
+  <input type="search" placeholder="Search inventory">
+  <button id="cta">Check Availability</button>
+
+  <!-- Div-based lead modal: no <form> element (Galpin Ford, Dec 20, 2026). -->
+  <div class="lead-modal" id="modal" style="display:none; width:420px; border:1px solid #333; padding:16px;">
+    <h2>Check Availability</h2>
+    <p>A representative from our team will confirm availability.</p>
+    <label>Full Name <input type="text" name="fullname" required></label><br>
+    <label>Email <input type="email" name="email" required></label><br>
+    <label>Phone Number <input type="tel" name="phone" required></label><br>
+    <label>Comments <textarea name="comments"></textarea></label><br>
+    <label><input type="checkbox" name="telemarketing" required>
+      I consent to receive telemarketing calls and text messages.</label><br>
+    <label><input type="checkbox" name="privacy" required>
+      I agree to the privacy policy.</label><br>
+    <button id="send">Send</button>
+  </div>
+
+  <div id="done" style="display:none;"></div>
+  <script>
+    document.getElementById('cta').addEventListener('click', () => {
+      document.getElementById('modal').style.display = 'block';
+    });
+    document.getElementById('send').addEventListener('click', () => {
+      document.getElementById('modal').style.display = 'none';
+      const d = document.getElementById('done');
+      d.style.display = 'block';
+      d.textContent = 'Thank you for submitting your information.';
+    });
+  </script>
+</body>
+</html>

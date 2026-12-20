@@ -646,43 +646,105 @@ def frames_of(page: Page) -> list[Frame]:
 
 
 def form_inventory(frame: Frame) -> list[dict]:
-    """Describe every form in a frame: does it look like a lead form?"""
+    """Describe every form in a frame: does it look like a lead form?
+
+    Covers real <form> elements and div-based lead modals (Galpin Ford,
+    Dec 20, 2026: the inquiry modal visibly opened with Full Name /
+    Email / Phone / comments fields, but it was not a <form>, so a
+    form-only inventory missed it). Visible fields outside any <form>
+    are grouped by their modal/dialog container into pseudo-forms.
+
+    Every inventoried container and field is stamped with data-dl-*
+    attributes so fill/submit can address it stably, pseudo or not.
+    """
     try:
         return frame.evaluate(
-            """() => Array.from(document.querySelectorAll('form')).map((f, i) => {
-              const fields = Array.from(f.querySelectorAll(
-                'input, select, textarea')).map(el => ({
-                  tag: el.tagName.toLowerCase(),
-                  type: (el.getAttribute('type') || '').toLowerCase(),
-                  name: el.getAttribute('name') || '',
-                  id: el.id || '',
-                  placeholder: el.getAttribute('placeholder') || '',
-                  autocomplete: el.getAttribute('autocomplete') || '',
-                  required: !!el.required ||
-                            el.getAttribute('aria-required') === 'true',
-                  visible: !!(el.offsetWidth || el.offsetHeight),
-                  label: (() => {
-                    if (el.id) {
-                      const l = document.querySelector(
-                        'label[for="' + CSS.escape(el.id) + '"]');
-                      if (l) return l.innerText.trim();
-                    }
-                    const wrap = el.closest('label');
-                    if (wrap) return wrap.innerText.trim();
-                    return el.getAttribute('aria-label') || '';
-                  })(),
-                }));
-              const r = f.getBoundingClientRect();
-              return {
-                index: i,
-                id: f.id || '',
-                cls: (f.className || '').toString().slice(0, 120),
-                action: f.getAttribute('action') || '',
-                visible: r.width > 0 && r.height > 0,
-                fields,
-                text: (f.innerText || '').slice(0, 300),
+            """() => {
+              const describe = el => ({
+                tag: el.tagName.toLowerCase(),
+                type: (el.getAttribute('type') || '').toLowerCase(),
+                name: el.getAttribute('name') || '',
+                id: el.id || '',
+                placeholder: el.getAttribute('placeholder') || '',
+                autocomplete: el.getAttribute('autocomplete') || '',
+                required: !!el.required ||
+                          el.getAttribute('aria-required') === 'true',
+                visible: !!(el.offsetWidth || el.offsetHeight),
+                label: (() => {
+                  if (el.id) {
+                    const l = document.querySelector(
+                      'label[for="' + CSS.escape(el.id) + '"]');
+                    if (l) return l.innerText.trim();
+                  }
+                  const wrap = el.closest('label');
+                  if (wrap) return wrap.innerText.trim();
+                  return el.getAttribute('aria-label') || '';
+                })(),
+              });
+              const stamp = (container, key, fieldEls) => {
+                container.setAttribute('data-dl-form', key);
+                fieldEls.forEach((el, j) =>
+                  el.setAttribute('data-dl-field', key + ':' + j));
               };
-            })"""
+              const out = [];
+              Array.from(document.querySelectorAll('form'))
+                .forEach((f, i) => {
+                  const fieldEls = Array.from(f.querySelectorAll(
+                    'input, select, textarea'));
+                  const key = 'f' + i;
+                  stamp(f, key, fieldEls);
+                  const r = f.getBoundingClientRect();
+                  out.push({
+                    index: i, key, pseudo: false,
+                    id: f.id || '',
+                    cls: (f.className || '').toString().slice(0, 120),
+                    action: f.getAttribute('action') || '',
+                    visible: r.width > 0 && r.height > 0,
+                    fields: fieldEls.map(describe),
+                    text: (f.innerText || '').slice(0, 300),
+                  });
+                });
+              // Pseudo-forms: visible fields with no <form> ancestor,
+              // grouped by modal/dialog/lead container.
+              const CONTAINER_SEL =
+                '[role="dialog"], dialog, [class*="modal" i], ' +
+                '[class*="lead-form" i], [class*="leadform" i], ' +
+                '[class*="inquiry" i], [class*="contact-form" i], ' +
+                '[class*="get-price" i], [class*="eprice" i]';
+              const orphans = Array.from(document.querySelectorAll(
+                'input, select, textarea')).filter(el =>
+                  !el.closest('form') &&
+                  (el.offsetWidth || el.offsetHeight) &&
+                  !['hidden', 'submit', 'button', 'image', 'file']
+                    .includes((el.getAttribute('type') || '')
+                      .toLowerCase()));
+              const groups = new Map();
+              for (const el of orphans) {
+                const c = el.closest(CONTAINER_SEL) || document.body;
+                if (!groups.has(c)) groups.set(c, []);
+                groups.get(c).push(el);
+              }
+              let p = 0;
+              for (const [container, fieldEls] of groups) {
+                if (fieldEls.length < 2) continue;
+                const key = 'p' + (p++);
+                stamp(container, key, fieldEls);
+                const r = container.getBoundingClientRect();
+                out.push({
+                  index: -1, key, pseudo: true,
+                  id: container.id || '',
+                  cls: (container.className || '').toString()
+                    .slice(0, 120),
+                  action: '',
+                  visible: (r.width > 0 && r.height > 0) ||
+                    fieldEls.some(el => el.offsetWidth ||
+                                         el.offsetHeight),
+                  fields: fieldEls.map(describe),
+                  text: (container.innerText || '').slice(0, 300),
+                });
+              }
+              return out;
+            }"""
         )
     except Exception:
         return []
@@ -968,11 +1030,14 @@ def open_lead_form(page: Page, report: RunReport) -> tuple[Frame, dict] | None:
         frame, form = found
         try:
             frame.evaluate(
-                """(formIdx) => {
-                  const form = document.querySelectorAll('form')[formIdx];
+                """([formKey, formIdx]) => {
+                  let form = document.querySelector(
+                    '[data-dl-form="' + formKey + '"]');
+                  if (!form && formIdx >= 0)
+                    form = document.querySelectorAll('form')[formIdx];
                   if (form) form.scrollIntoView({block: 'center'});
                 }""",
-                form["index"],
+                [form.get("key", ""), form["index"]],
             )
             page.wait_for_timeout(1500)
         except Exception:
@@ -987,23 +1052,23 @@ def open_lead_form(page: Page, report: RunReport) -> tuple[Frame, dict] | None:
     return None
 
 
-def set_field_value(frame: Frame, form_index: int, field_index: int,
+def set_field_value(frame: Frame, form: dict, field_index: int,
                     value: str) -> bool:
-    """Fill one field by position inside its form, with JS fallback."""
-    selector = (f"form >> nth={form_index} >> "
-                f"input, form >> nth={form_index} >> select, "
-                f"form >> nth={form_index} >> textarea")
-    # The locator above is fragile across mixed tags; use a JS fill as the
-    # primary path but dispatch the same events real typing produces, then
-    # verify the value stuck.
+    """Fill one inventoried field, with JS fallback.
+
+    Fields are addressed by the data-dl-field stamp form_inventory
+    applied, so div-based pseudo-forms fill exactly like real forms.
+    """
     try:
         ok = frame.evaluate(
-            """([formIdx, fieldIdx, value]) => {
-              const form = document.querySelectorAll('form')[formIdx];
-              if (!form) return false;
-              const fields = form.querySelectorAll(
-                'input, select, textarea');
-              const el = fields[fieldIdx];
+            """([formKey, formIdx, fieldIdx, value]) => {
+              let el = document.querySelector(
+                '[data-dl-field="' + formKey + ':' + fieldIdx + '"]');
+              if (!el && formIdx >= 0) {
+                const form = document.querySelectorAll('form')[formIdx];
+                if (form) el = form.querySelectorAll(
+                  'input, select, textarea')[fieldIdx];
+              }
               if (!el) return false;
               el.scrollIntoView({block: 'center'});
               el.focus();
@@ -1022,11 +1087,34 @@ def set_field_value(frame: Frame, form_index: int, field_index: int,
                      el.value.replace(/\\D/g, '') ===
                        value.replace(/\\D/g, '');
             }""",
-            [form_index, field_index, value],
+            [form.get("key", ""), form["index"], field_index, value],
         )
         return bool(ok)
     except Exception:
         return False
+
+
+MARKETING_CONSENT_RE = re.compile(
+    r"telemarket|marketing|promotional|text message|\bsms\b|"
+    r"newsletter|subscribe|special offers|phone calls|call me|"
+    r"auto.?dial|prerecorded",
+    re.I,
+)
+
+
+def is_marketing_consent(field_info: dict) -> bool:
+    """True for checkboxes consenting to marketing contact.
+
+    Winter Haven, Dec 20, 2026: the tool auto-checked a telemarketing
+    consent box. A test inquiry must never opt the (fictitious) lead
+    into marketing calls/texts; required privacy/terms acknowledgments
+    are not marketing consent and stay checkable.
+    """
+    hay = " ".join([
+        field_info.get("label", ""), field_info.get("name", ""),
+        field_info.get("id", ""), field_info.get("placeholder", ""),
+    ])
+    return bool(MARKETING_CONSENT_RE.search(hay))
 
 
 def fill_lead_form(frame: Frame, form: dict, dealer_zip: str | None,
@@ -1053,13 +1141,13 @@ def fill_lead_form(frame: Frame, form: dict, dealer_zip: str | None,
     for idx, field_info in enumerate(form["fields"]):
         kind = field_kind(field_info)
         if kind in values and values[kind]:
-            if set_field_value(frame, form["index"], idx, values[kind]):
+            if set_field_value(frame, form, idx, values[kind]):
                 filled.append(kind)
             else:
                 problems.append(f"could not fill {kind}")
         elif kind in required_values and field_info["required"] \
                 and required_values[kind]:
-            if set_field_value(frame, form["index"], idx,
+            if set_field_value(frame, form, idx,
                                required_values[kind]):
                 filled.append(kind)
             else:
@@ -1067,17 +1155,23 @@ def fill_lead_form(frame: Frame, form: dict, dealer_zip: str | None,
         elif kind == "zip" and field_info["required"] and not dealer_zip:
             problems.append("ZIP required but dealer ZIP not found on site")
         elif kind == "comments" and field_info["required"]:
-            set_field_value(frame, form["index"], idx, LEAD["comments"])
+            set_field_value(frame, form, idx, LEAD["comments"])
             filled.append("comments (required)")
         elif kind == "select" and field_info["required"]:
             # Pick a sensible option: Email for contact preference,
             # otherwise the first real (non-placeholder) option.
             try:
                 chosen = frame.evaluate(
-                    """([formIdx, fieldIdx, dealerState]) => {
-                      const form = document.querySelectorAll('form')[formIdx];
-                      const el = form.querySelectorAll(
-                        'input, select, textarea')[fieldIdx];
+                    """([formKey, formIdx, fieldIdx, dealerState]) => {
+                      let el = document.querySelector(
+                        '[data-dl-field="' + formKey + ':' + fieldIdx +
+                        '"]');
+                      if (!el && formIdx >= 0) {
+                        const form = document
+                          .querySelectorAll('form')[formIdx];
+                        if (form) el = form.querySelectorAll(
+                          'input, select, textarea')[fieldIdx];
+                      }
                       if (!el || el.tagName !== 'SELECT') return null;
                       const opts = Array.from(el.options);
                       // State dropdown: pick the dealer's own state.
@@ -1100,22 +1194,36 @@ def fill_lead_form(frame: Frame, form: dict, dealer_zip: str | None,
                       el.dispatchEvent(new Event('change', {bubbles: true}));
                       return pick.text.trim();
                     }""",
-                    [form["index"], idx, dealer_state or ""],
+                    [form.get("key", ""), form["index"], idx,
+                     dealer_state or ""],
                 )
                 if chosen:
                     filled.append(f"select={chosen}")
             except Exception:
                 pass
+        elif kind == "checkbox" and is_marketing_consent(field_info):
+            # Never opt a test lead into marketing calls/texts, even
+            # when the box is marked required; if the form then refuses
+            # to submit, that is an honest BLOCKED, not a consent.
+            report.log("Skipped marketing-consent checkbox: "
+                       f"\"{(field_info.get('label') or '')[:80]}\"")
+            problems.append("marketing-consent checkbox left unchecked")
         elif kind == "checkbox" and field_info["required"]:
             try:
                 frame.evaluate(
-                    """([formIdx, fieldIdx]) => {
-                      const form = document.querySelectorAll('form')[formIdx];
-                      const el = form.querySelectorAll(
-                        'input, select, textarea')[fieldIdx];
+                    """([formKey, formIdx, fieldIdx]) => {
+                      let el = document.querySelector(
+                        '[data-dl-field="' + formKey + ':' + fieldIdx +
+                        '"]');
+                      if (!el && formIdx >= 0) {
+                        const form = document
+                          .querySelectorAll('form')[formIdx];
+                        if (form) el = form.querySelectorAll(
+                          'input, select, textarea')[fieldIdx];
+                      }
                       if (el && !el.checked) el.click();
                     }""",
-                    [form["index"], idx],
+                    [form.get("key", ""), form["index"], idx],
                 )
                 filled.append("required checkbox")
             except Exception:
@@ -1128,14 +1236,19 @@ def fill_lead_form(frame: Frame, form: dict, dealer_zip: str | None,
                                      or "method" in name):
                 try:
                     frame.evaluate(
-                        """([formIdx, fieldIdx]) => {
-                          const form =
-                            document.querySelectorAll('form')[formIdx];
-                          const el = form.querySelectorAll(
-                            'input, select, textarea')[fieldIdx];
+                        """([formKey, formIdx, fieldIdx]) => {
+                          let el = document.querySelector(
+                            '[data-dl-field="' + formKey + ':' +
+                            fieldIdx + '"]');
+                          if (!el && formIdx >= 0) {
+                            const form = document
+                              .querySelectorAll('form')[formIdx];
+                            if (form) el = form.querySelectorAll(
+                              'input, select, textarea')[fieldIdx];
+                          }
                           if (el && !el.checked) el.click();
                         }""",
-                        [form["index"], idx],
+                        [form.get("key", ""), form["index"], idx],
                     )
                     filled.append("contact preference=email")
                 except Exception:
@@ -1217,8 +1330,11 @@ def submit_form(page: Page, frame: Frame, form: dict,
     # button whose text sounds like submitting an inquiry.
     try:
         clicked = frame.evaluate(
-            """(formIdx) => {
-              const form = document.querySelectorAll('form')[formIdx];
+            """([formKey, formIdx]) => {
+              let form = document.querySelector(
+                '[data-dl-form="' + formKey + '"]');
+              if (!form && formIdx >= 0)
+                form = document.querySelectorAll('form')[formIdx];
               if (!form) return null;
               const buttons = Array.from(form.querySelectorAll(
                 'button, input[type="submit"], input[type="button"], ' +
@@ -1241,7 +1357,7 @@ def submit_form(page: Page, frame: Frame, form: dict,
               target.click();
               return label(target) || target.type;
             }""",
-            form["index"],
+            [form.get("key", ""), form["index"]],
         )
     except Exception:
         clicked = None
@@ -1253,8 +1369,11 @@ def submit_form(page: Page, frame: Frame, form: dict,
     # button's click handler, which requestSubmit() may not trigger.
     try:
         clicked = frame.evaluate(
-            """(formIdx) => {
-              const form = document.querySelectorAll('form')[formIdx];
+            """([formKey, formIdx]) => {
+              let form = document.querySelector(
+                '[data-dl-form="' + formKey + '"]');
+              if (!form && formIdx >= 0)
+                form = document.querySelectorAll('form')[formIdx];
               if (!form) return null;
               const buttons = Array.from(form.querySelectorAll(
                 'button, input[type="submit"], input[type="button"], ' +
@@ -1271,7 +1390,7 @@ def submit_form(page: Page, frame: Frame, form: dict,
               target.click();
               return label(target) || target.type;
             }""",
-            form["index"],
+            [form.get("key", ""), form["index"]],
         )
     except Exception:
         clicked = None
@@ -1282,11 +1401,14 @@ def submit_form(page: Page, frame: Frame, form: dict,
     # Last resort: requestSubmit() on the form itself.
     try:
         frame.evaluate(
-            """(formIdx) => {
-              const form = document.querySelectorAll('form')[formIdx];
-              if (form) form.requestSubmit();
+            """([formKey, formIdx]) => {
+              let form = document.querySelector(
+                '[data-dl-form="' + formKey + '"]');
+              if (!form && formIdx >= 0)
+                form = document.querySelectorAll('form')[formIdx];
+              if (form && form.tagName === 'FORM') form.requestSubmit();
             }""",
-            form["index"],
+            [form.get("key", ""), form["index"]],
         )
         report.log("Submitted via form.requestSubmit() fallback.")
         return True
@@ -1301,13 +1423,52 @@ def success_patterns_present(text: str) -> set[int]:
             if re.search(pattern, low)}
 
 
+def url_suggests_confirmation(url: str, before_url: str) -> bool:
+    """True when the post-submit URL looks like a thank-you page.
+
+    Corroboration only: a confirmation-style URL is never, by itself,
+    a CONFIRMED outcome (Dec 20, 2026 review: URL-only confirmation
+    could repeat the Bill Smith false positive).
+    """
+    return url.lower() != before_url.lower() and bool(re.search(
+        r"thank|confirm|success|submitted|received", url.lower()))
+
+
+def no_text_confirmation_outcome(url_hint: bool, url: str,
+                                 form_gone: bool,
+                                 url_changed: bool) -> tuple[str, str]:
+    """Outcome when no explicit success wording appeared after submit.
+
+    CONFIRMED is unreachable here by construction: without success
+    text the strongest honest outcome is SUBMITTED_UNCONFIRMED.
+    """
+    if url_hint:
+        return ("SUBMITTED_UNCONFIRMED",
+                f"Redirected to confirmation-style URL ({url}) and "
+                "the form is gone, but no explicit success wording "
+                "was observed; a URL alone is not counted as "
+                "confirmation.")
+    if url_changed and form_gone:
+        return ("SUBMITTED_UNCONFIRMED",
+                f"Page navigated to {url} and the form is gone, "
+                "but no explicit success message was observed.")
+    if form_gone:
+        return ("SUBMITTED_UNCONFIRMED",
+                "Form disappeared after submit but no explicit success "
+                "message was observed.")
+    return ("SUBMITTED_UNCONFIRMED",
+            "Submit was clicked; form remained visible with no success "
+            "or error message observed within the wait window.")
+
+
 def check_confirmation(page: Page, before_url: str,
                        wait_seconds: int = 25,
                        before_text: str = "") -> tuple[str, str]:
     """
     Poll for confirmation evidence after submit.
-    Returns (outcome, evidence). CONFIRMED requires explicit success text
-    or a thank-you style URL — never assumed.
+    Returns (outcome, evidence). CONFIRMED requires explicit success
+    wording on the page — a thank-you style URL corroborates but
+    never confirms by itself.
 
     Success wording that was already visible before the submit (generic
     contact-form instructions such as "a member of our team will…") is
@@ -1318,11 +1479,10 @@ def check_confirmation(page: Page, before_url: str,
     deadline = time.time() + wait_seconds
     started = time.time()
     last_text = ""
+    url_hint = False
     while time.time() < deadline:
-        url = page.url.lower()
-        if url != before_url.lower() and re.search(
-                r"thank|confirm|success|submitted|received", url):
-            return "CONFIRMED", f"Redirected to confirmation URL: {page.url}"
+        if url_suggests_confirmation(page.url, before_url):
+            url_hint = True
         for frame in frames_of(page):
             text = visible_text(frame)
             last_text = text
@@ -1339,30 +1499,27 @@ def check_confirmation(page: Page, before_url: str,
         # Poll fast at first: some platforms flash a thank-you in the
         # modal, then redirect within a second.
         page.wait_for_timeout(300 if time.time() - started < 6 else 1000)
-    # No explicit confirmation. Distinguish "form gone / page changed"
-    # (probably submitted) from "form still there with errors".
+    # No explicit confirmation wording. A confirmation-style URL is
+    # recorded as corroboration in the evidence, never as CONFIRMED.
     still_has_form = find_lead_form(page) is not None
-    if page.url != before_url and not still_has_form:
-        return ("SUBMITTED_UNCONFIRMED",
-                f"Page navigated to {page.url} and the form is gone, "
-                "but no explicit success message was observed.")
-    if not still_has_form:
-        return ("SUBMITTED_UNCONFIRMED",
-                "Form disappeared after submit but no explicit success "
-                "message was observed.")
-    # Look for validation / error text near the form.
-    errors = re.findall(
-        r"(please (enter|provide|complete|fill)[^.]{0,80}|"
-        r"(is|are) required|invalid (email|phone|zip)[^.]{0,40}|"
-        r"something went wrong[^.]{0,60}|error[^.]{0,60})",
-        last_text.lower(),
+    if still_has_form:
+        # Look for validation / error text near the form.
+        errors = re.findall(
+            r"(please (enter|provide|complete|fill)[^.]{0,80}|"
+            r"(is|are) required|invalid (email|phone|zip)[^.]{0,40}|"
+            r"something went wrong[^.]{0,60}|error[^.]{0,60})",
+            last_text.lower(),
+        )
+        if errors:
+            return ("BLOCKED",
+                    f"Form still present with error text: "
+                    f"{errors[0][0][:120]}")
+    return no_text_confirmation_outcome(
+        url_hint=url_hint and not still_has_form,
+        url=page.url,
+        form_gone=not still_has_form,
+        url_changed=page.url != before_url,
     )
-    if errors:
-        return ("BLOCKED",
-                f"Form still present with error text: {errors[0][0][:120]}")
-    return ("SUBMITTED_UNCONFIRMED",
-            "Submit was clicked; form remained visible with no success "
-            "or error message observed within the wait window.")
 
 
 # --------------------------------------------------------------------------
