@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Offline fixture reproducing the Norm Reeves case from the Dec 19,
+     2026 live run: a vehicle page with TWO distinct "Contact Us"
+     controls sharing one label — one in the header nav, one in the
+     pricing rail. The tool tried the first and, because exclusion was
+     keyed by label, never tried the second. The regression test in
+     test_contact.py models these two controls. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>2026 Hyundai Elantra — fixture</title></head>
+<body>
+  <header>
+    <nav>
+      <a href="/new-vehicles/">New Vehicles</a>
+      <a href="/contact/">Contact Us</a>
+    </nav>
+  </header>
+  <main>
+    <h1>New 2026 Hyundai Elantra</h1>
+    <aside class="pricing-rail">
+      <p>MSRP $24,000</p>
+      <button type="button">Contact Us</button>
+    </aside>
+    <footer>
+      <form action="/subscribe">
+        <label>Email <input type="email" name="newsletter_email"></label>
+        <button type="submit">Subscribe</button>
+      </form>
+    </footer>
+  </main>
+</body>
+</html>

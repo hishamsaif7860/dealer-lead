@@ -1,0 +1,11 @@
+order,dealership,reviewed_outcome,evidence
+1,Classic Chevrolet,SUBMITTED_UNCONFIRMED,"Final page: ""There was a problem with your submission."""
+2,Clay Cooley Chevrolet,BLOCKED,CAPTCHA challenge
+3,Norm Reeves,BLOCKED,"Reached a specific new Hyundai Elantra; no inquiry form found (two ""Contact Us"" controls shared a label; fixed offline, live effect unverified)"
+4,Fletcher Jones,CONFIRMED,"""Thank you for submitting your information."""
+5,Winter Haven Honda,BLOCKED,CAPTCHA challenge
+6,Planet Ford 45,SUBMITTED_UNCONFIRMED,Bonus Cash coupon acknowledgment; no explicit vehicle-inquiry receipt
+7,Galpin Ford,BLOCKED,No inquiry form found
+8,Victorville Chevrolet,BLOCKED,Homepage access denied
+9,Chevrolet of Naperville,SUBMITTED_UNCONFIRMED,Vehicle page and chat greeting; no receipt message
+10,Bill Smith Buick GMC,SUBMITTED_UNCONFIRMED,Generic contact instructions triggered a false positive in the tool's initial count; screenshot review found no explicit success message

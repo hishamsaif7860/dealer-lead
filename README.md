@@ -175,10 +175,75 @@ zero-LLM-at-runtime script described above.
 
 ## Live test results
 
+### Dec 19, 2026 — residential-connection run (10 sites)
+
+Run from a residential connection against the 10 planned dealerships,
+in order, one attempt per site (`--no-headed-retry`); no site was
+repeated, and the four sites submitted in the Dec 14 sandbox pass
+(Jupiter, Longo, Ray, Crown) were not revisited. Every outcome below
+was verified against the run's final-state screenshot; where the
+tool's own classification and the screenshot disagreed, the screenshot
+won and the original report was left intact.
+
+| # | Dealership | Outcome | Evidence (screenshot-verified) |
+|---|------------|---------|--------------------------------|
+| 1 | Classic Chevrolet | SUBMITTED_UNCONFIRMED | Final page: "There was a problem with your submission." — a submission error, not a receipt |
+| 2 | Clay Cooley Chevrolet | BLOCKED | CAPTCHA challenge |
+| 3 | Norm Reeves | BLOCKED | Reached a specific new Hyundai Elantra; no inquiry form found (root cause found and fixed — see Repairs) |
+| 4 | Fletcher Jones | **CONFIRMED** | "Thank you for submitting your information." |
+| 5 | Winter Haven Honda | BLOCKED | CAPTCHA challenge |
+| 6 | Planet Ford 45 | SUBMITTED_UNCONFIRMED | Bonus Cash coupon acknowledgment; no explicit vehicle-inquiry receipt |
+| 7 | Galpin Ford | BLOCKED | No inquiry form found |
+| 8 | Victorville Chevrolet | BLOCKED | Homepage access denied |
+| 9 | Chevrolet of Naperville | SUBMITTED_UNCONFIRMED | Final state was the vehicle page with a chat greeting; no receipt message |
+| 10 | Bill Smith Buick GMC | SUBMITTED_UNCONFIRMED | The tool initially counted generic contact-form instructions as confirmation; screenshot review showed no explicit success message (false positive — see Repairs) |
+
+**1 of 10 confirmed; 4 submitted but unconfirmed; 5 blocked.** The
+five-confirmation target was not met. What the run does show: the
+pipeline reached and submitted lead forms on 5 of 10 sites from a
+residential connection, one site (Fletcher Jones) explicitly
+acknowledged receipt, and the two tool errors the run exposed — a
+confirmation false positive and a CTA-selection miss — were each
+reproduced offline, fixed, and regression-tested (below). A summary of
+the reviewed outcomes is in `results-local/dec19-matches.csv`; the
+full per-site JSON reports and screenshots from this run are retained
+with the run records.
+
+### Repairs from the Dec 19 review (offline-verified)
+
+1. **Confirmation false positive (Bill Smith).** Generic contact-form
+   copy visible *before* submit ("a member of our team will…")
+   matched a success pattern, so the run initially reported 2
+   confirmations. Screenshot review corrected the count to 1.
+   `check_confirmation()` now snapshots the success patterns already
+   visible before submit and only counts wording that appears
+   afterward. A regression test covers the generic-copy baseline and a
+   genuine thank-you positive case.
+2. **CTA label collision (Norm Reeves).** The run reached a specific
+   new Hyundai Elantra, but the vehicle page carried two distinct
+   "Contact Us" controls sharing one label. The tool tried the first
+   and excluded the second because tried-CTAs were tracked by label
+   text. Exclusion is now by element identity (frame + position), so
+   a same-label control stays reachable. Reproduced in
+   `tests/contact.html`; the regression test in `tests/test_contact.py`
+   fails against label-keyed exclusion and passes with the fix,
+   including a newsletter negative case.
+
+Both fixes are verified offline only; neither has been re-run against
+a live dealership, and the live result above is reported exactly as
+observed (1 confirmed), not adjusted for the repairs.
+
+### Dec 14, 2026 — sandbox-environment pass (15 sites, for comparison)
+
 Tested live on 2026-12-14 against 15 dealership sites (the 10 planned
-plus 5 extended). One test inquiry per site; a site where a submit was
-clicked is never retried. Outcomes use the definitions above —
-`CONFIRMED` requires observed success evidence, never an assumption.
+plus 5 extended) from a datacenter-IP sandbox. One test inquiry per
+site; a site where a submit was clicked is never retried. Outcomes use
+the definitions above — `CONFIRMED` requires observed success
+evidence, never an assumption. This pass is kept as the
+environment comparison: most of its blocks were IP-reputation walls
+that the Dec 19 residential run did not hit (e.g. Norm Reeves returned
+a Cloudflare 403 here; on Dec 19 it loaded and the failure was the
+CTA miss above — different failures, kept distinct).
 
 | Site | Platform | Outcome | Evidence |
 |------|----------|---------|----------|
@@ -279,8 +344,11 @@ reports are in `results/` and final-state screenshots in `evidence/`.
 
 ## Tests
 
-Offline unit tests for the scoring/classification heuristics (no network):
+Offline unit tests for the scoring/classification heuristics and CTA
+selection (no network), including the Dec 19 regression cases
+(`tests/test_contact.py` with the `tests/contact.html` fixture, and
+the confirmation-baseline case in `tests/test_heuristics.py`):
 
 ```bash
-python tests/test_heuristics.py     # or: python -m pytest tests/
+python -m pytest tests/   # 12 tests
 ```

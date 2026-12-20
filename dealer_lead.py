@@ -775,14 +775,53 @@ def find_lead_form(page: Page) -> tuple[Frame, dict] | None:
     return None
 
 
+def cta_key(frame_url: str, index: int) -> str:
+    """Identity of one CTA element: its frame URL plus its position in
+    that frame's CTA selector order. Two controls can share a label
+    ("Contact Us" in the nav and in the pricing rail); identity, not
+    label, is what 'already tried' must track."""
+    return f"{frame_url}#{index}"
+
+
+def select_cta(candidates: list[dict],
+               exclude: set[str] | None = None) -> dict | None:
+    """Best CTA from gathered candidates, skipping excluded identities.
+
+    Each candidate carries text, inNav, and key (see cta_key). Exclusion
+    is by key: excluding one "Contact Us" control must not exclude a
+    second, distinct control with the same label (Norm Reeves, Dec 19:
+    the label-based exclusion skipped the pricing-rail control after
+    the first "Contact Us" was tried).
+    """
+    best: tuple[int, dict] | None = None
+    for el in candidates:
+        if exclude and el.get("key") in exclude:
+            continue
+        text = el["text"].lower()
+        if any(w in text for w in CTA_NEGATIVE):
+            continue
+        for pattern, pts in CTA_PATTERNS:
+            if re.search(pattern, text):
+                # Header/nav links ("Contact" in the menu) navigate
+                # away from the vehicle; the same label in the
+                # pricing rail opens the lead form. Penalize nav.
+                if el.get("inNav"):
+                    pts -= 45
+                if best is None or pts > best[0]:
+                    best = (pts, el)
+                break
+    return best[1] if best else None
+
+
 def find_cta(page: Page,
              exclude: set[str] | None = None) -> tuple[Frame, dict] | None:
     """Best 'open the lead form' button/link on the page.
 
-    `exclude` holds lowercase labels already tried, so successive calls
-    walk down the CTA ranking instead of repeating the best match.
+    `exclude` holds cta_key identities already tried, so successive
+    calls walk down the CTA ranking instead of repeating the best
+    match — without hiding a different control that shares its label.
     """
-    best: tuple[int, Frame, dict] | None = None
+    candidates: list[dict] = []
     for frame in frames_of(page):
         try:
             elements = frame.evaluate(
@@ -806,23 +845,13 @@ def find_cta(page: Page,
         except Exception:
             continue
         for el in elements:
-            text = el["text"].lower()
-            if exclude and text in exclude:
-                continue
-            if any(w in text for w in CTA_NEGATIVE):
-                continue
-            for pattern, pts in CTA_PATTERNS:
-                if re.search(pattern, text):
-                    # Header/nav links ("Contact" in the menu) navigate
-                    # away from the vehicle; the same label in the
-                    # pricing rail opens the lead form. Penalize nav.
-                    if el.get("inNav"):
-                        pts -= 45
-                    if best is None or pts > best[0]:
-                        best = (pts, frame, el)
-                    break
+            el["key"] = cta_key(frame.url, el["index"])
+            el["_frame"] = frame
+            candidates.append(el)
+    best = select_cta(candidates, exclude)
     if best:
-        return best[1], best[2]
+        frame = best.pop("_frame")
+        return frame, best
     return None
 
 
@@ -887,13 +916,13 @@ def open_lead_form(page: Page, report: RunReport) -> tuple[Frame, dict] | None:
         report.log("Lead form already present on the vehicle page.")
         return found
 
-    tried_texts: set[str] = set()
+    tried_keys: set[str] = set()
     for attempt in range(3):
-        cta = find_cta(page, exclude=tried_texts)
+        cta = find_cta(page, exclude=tried_keys)
         if not cta:
             break
         frame, el = cta
-        tried_texts.add(el["text"].lower())
+        tried_keys.add(el["key"])
         report.log(f"Clicking CTA \"{el['text']}\" to open the lead form "
                    f"(attempt {attempt + 1}).")
         dismiss_overlays(page, report)
