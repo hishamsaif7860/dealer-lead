@@ -1265,13 +1265,27 @@ def submit_form(page: Page, frame: Frame, form: dict,
         return False
 
 
+def success_patterns_present(text: str) -> set[int]:
+    """Indexes of SUCCESS_PATTERNS matched by `text` (case-insensitive)."""
+    low = text.lower()
+    return {i for i, pattern in enumerate(SUCCESS_PATTERNS)
+            if re.search(pattern, low)}
+
+
 def check_confirmation(page: Page, before_url: str,
-                       wait_seconds: int = 25) -> tuple[str, str]:
+                       wait_seconds: int = 25,
+                       before_text: str = "") -> tuple[str, str]:
     """
     Poll for confirmation evidence after submit.
     Returns (outcome, evidence). CONFIRMED requires explicit success text
     or a thank-you style URL — never assumed.
+
+    Success wording that was already visible before the submit (generic
+    contact-form instructions such as "a member of our team will…") is
+    baseline text, not evidence: patterns matched in `before_text` are
+    ignored, so only wording that appears after the submit can confirm.
     """
+    baseline = success_patterns_present(before_text)
     deadline = time.time() + wait_seconds
     started = time.time()
     last_text = ""
@@ -1284,7 +1298,9 @@ def check_confirmation(page: Page, before_url: str,
             text = visible_text(frame)
             last_text = text
             low = text.lower()
-            for pattern in SUCCESS_PATTERNS:
+            for i, pattern in enumerate(SUCCESS_PATTERNS):
+                if i in baseline:
+                    continue
                 m = re.search(pattern, low)
                 if m:
                     start = max(0, m.start() - 60)
@@ -1593,11 +1609,15 @@ def _run_flow(page: Page, report: RunReport) -> None:
 
     # -- 6. Submit + confirm ----------------------------------------------
     before_url = page.url
+    # Baseline page text: success wording already visible pre-submit is
+    # generic form copy, not confirmation evidence (see check_confirmation).
+    before_text = "\n".join(visible_text(f) for f in frames_of(page))
     if not submit_form(page, frame, form, report):
         report.outcome = "BLOCKED"
         report.reason = "could not click a submit control on the form"
         return
-    outcome, evidence = check_confirmation(page, before_url)
+    outcome, evidence = check_confirmation(page, before_url,
+                                           before_text=before_text)
     report.outcome = outcome
     report.evidence = evidence
     if outcome == "BLOCKED":

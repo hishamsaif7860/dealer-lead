@@ -11,10 +11,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dealer_lead import (  # noqa: E402
+    SUCCESS_PATTERNS,
     field_kind,
     lead_form_score,
     score_inventory_link,
     score_vehicle_link,
+    success_patterns_present,
 )
 
 ORIGIN = "https://www.exampledealer.com"
@@ -117,6 +119,23 @@ def test_lead_form_scoring():
     assert lead_form_score(lead) >= 50
     assert lead_form_score(search) < 50
     assert lead_form_score(newsletter) < 50
+
+
+def test_success_baseline_ignores_preexisting_form_copy():
+    # Generic contact-form instructions visible before submit match a
+    # success pattern; the baseline guard must treat that as pre-existing
+    # copy, not confirmation evidence (Bill Smith false positive, Dec 19).
+    form_copy = ("Fill out the form below and a member of our team will "
+                 "contact you with pricing.")
+    baseline = success_patterns_present(form_copy)
+    assert baseline  # the generic wording does match a pattern
+    # The same wording after submit adds no new pattern.
+    assert success_patterns_present(form_copy) - baseline == set()
+    # A genuine thank-you after submit is a new pattern, not baseline.
+    after = form_copy + " Thank you! We received your request."
+    new_patterns = success_patterns_present(after) - baseline
+    assert new_patterns
+    assert any("thank" in SUCCESS_PATTERNS[i] for i in new_patterns)
 
 
 if __name__ == "__main__":
