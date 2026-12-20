@@ -1,0 +1,6 @@
+dealership,tool_outcome,reviewed_outcome,evidence,blocker
+Norm Reeves,BLOCKED,BLOCKED,"NEW 2026 Hyundai ELANTRA SE FWD 4dr Car","Three Contact Us attempts (identity fix live-verified); no form detected on the pages reached"
+Galpin Ford,BLOCKED,BLOCKED,"A representative from our team will confirm availability.","Inquiry modal visibly opened (Full Name/Email/Phone Number/comments) but div-based form missed by form-only detection; fixed offline, not live-retried"
+Victorville Chevrolet,BLOCKED,BLOCKED,"Access Denied","Homepage access denied"
+Clay Cooley Chevrolet,BLOCKED,BLOCKED,"Search Inventory","CAPTCHA reported in execution log (not visible in final screenshot); detected form action /used-vehicles/ despite new-vehicle selection"
+Winter Haven Honda,BLOCKED,BLOCKED,"Please choose a time range above","CAPTCHA reported in execution log (not visible in final screenshot); telemarketing consent auto-check found in review, fixed offline"

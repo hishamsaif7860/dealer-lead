@@ -83,7 +83,7 @@ Screenshot: screenshots/www-example-dealer-com-confirmed.png
 
 | Outcome | Meaning | Exit code |
 |---|---|---|
-| `CONFIRMED` | The site showed an explicit success message or a thank-you page after submit. | 0 |
+| `CONFIRMED` | The site showed an explicit success message after submit. A thank-you style redirect URL corroborates but never confirms by itself. | 0 |
 | `SUBMITTED_UNCONFIRMED` | The form was submitted but no explicit confirmation could be observed. Reported as such — never upgraded to "confirmed" on a guess. | 2 |
 | `BLOCKED` | Something stopped the run before a confirmed submit (bot wall, CAPTCHA, no form found, …). The reason is always printed. | 3 |
 
@@ -118,6 +118,9 @@ first so lazy-loaded cards exist in the DOM.
 
 1. A lead form already visible on the VDP (scored by field semantics:
    email + phone + name fields, minus search/newsletter/finance forms).
+   Div-based lead modals with no `<form>` element are inventoried too:
+   visible fields outside any form are grouped by their modal/dialog
+   container into pseudo-forms and filled/submitted identically.
 2. Click the best CTA — "Check Availability", "Get ePrice", "Unlock Price",
    "Request Info", "Schedule Test Drive", … (call/chat/trade/finance CTAs
    are excluded) — then look again, handling modals, slide-ins, iframes,
@@ -147,12 +150,14 @@ submission*, the tool retries once with a headed browser, which many dealer
 platforms treat differently. It never retries after a submit — the outcome
 would be ambiguous and a duplicate lead could be sent.
 
-**Confirmation detection.** After submit, the tool polls for up to 25 s for:
-a redirect to a thank-you/confirmation URL, or explicit success text
-("thank you", "we received your request", "we'll be in touch", …) in the
-page or any iframe. Only that evidence earns `CONFIRMED`. Form-gone-but-no-
-message is `SUBMITTED_UNCONFIRMED`; form-still-there-with-errors is
-`BLOCKED` with the error text quoted.
+**Confirmation detection.** After submit, the tool polls for up to 25 s for
+explicit success text ("thank you", "we received your request", "we'll be
+in touch", …) in the page or any iframe. Only wording that appears
+*after* the submit earns `CONFIRMED` (success patterns already visible
+beforehand are baselined out). A redirect to a thank-you/confirmation
+URL is recorded as corroboration in the evidence but never confirms by
+itself. Form-gone-but-no-message is `SUBMITTED_UNCONFIRMED`;
+form-still-there-with-errors is `BLOCKED` with the error text quoted.
 
 ## Web front end
 
@@ -229,9 +234,55 @@ with the run records.
    fails against label-keyed exclusion and passes with the fix,
    including a newsletter negative case.
 
-Both fixes are verified offline only; neither has been re-run against
-a live dealership, and the live result above is reported exactly as
-observed (1 confirmed), not adjusted for the repairs.
+### Dec 20, 2026 — improvement pass on the five blocked sites
+
+The five sites blocked before any submit on Dec 19 were re-attempted
+once each with the two repairs above in place (none had ever received
+an inquiry, so this was not a repeat submission). All five remained
+blocked; the combined result across the 10 unique dealerships is
+unchanged: **1 confirmed, 4 submitted but unconfirmed, 5 blocked.**
+The pass was still informative:
+
+| Dealership | Outcome | Evidence (screenshot-reviewed) |
+|------------|---------|--------------------------------|
+| Norm Reeves | BLOCKED | The identity-keyed CTA fix worked live: attempts 2 and 3 on distinct "Contact Us" controls both fired (Dec 19 stopped after attempt 1). The pages they led to showed no detectable inquiry form. |
+| Galpin Ford | BLOCKED | The inquiry modal **visibly opened** — Full Name, Email, Phone Number, and comments fields on screen ("A representative from our team will confirm availability.") — but the tool reported no form found: the modal is not a `<form>` element, and detection only inventoried form tags. Root cause identified from the screenshot; fixed below. |
+| Victorville Chevrolet | BLOCKED | Homepage access denied again. |
+| Clay Cooley Chevrolet | BLOCKED | CAPTCHA reported in the run log (not visible in the final screenshot). The detected form action was `/used-vehicles/` despite a new-vehicle selection — noted as a possible wrong-form selection. |
+| Winter Haven Honda | BLOCKED | CAPTCHA reported in the run log (not visible in the final screenshot). Review also found the tool had auto-checked a telemarketing consent checkbox; no submission occurred. Fixed below. |
+
+Reviewed outcomes are summarized in `results-local/dec20-matches.csv`.
+
+### Repairs from the Dec 20 review
+
+3. **Div-based modal detection (Galpin).** `form_inventory()` now also
+   groups visible fields that live outside any `<form>` by their
+   modal/dialog container into pseudo-forms, stamped for stable
+   addressing so fill and submit work identically. Regression-tested
+   end-to-end against `tests/modal.html`, a div-modal fixture modeled
+   on the Galpin screenshot: detection, fill, consent handling,
+   submit, and text-based confirmation all pass offline. This fix has
+   not been re-run against Galpin live; it is reported as
+   offline-verified, and Galpin's live outcome stays BLOCKED as
+   observed.
+4. **Marketing-consent guard (Winter Haven).** Required checkboxes
+   are auto-checked only when they are not marketing consent:
+   telemarketing/SMS/newsletter/promotional consent boxes are left
+   unchecked and logged, even if marked required. A test lead is
+   never opted into marketing contact.
+5. **URL-only confirmation removed.** A thank-you style redirect URL
+   previously earned `CONFIRMED` by itself — the same false-positive
+   class as Bill Smith. Confirmation now requires explicit success
+   wording; the URL is recorded as corroboration in the evidence for
+   a `SUBMITTED_UNCONFIRMED` outcome.
+
+Net verification state: the Norm Reeves identity fix is now
+live-verified in behavior (attempts 2–3 fired; the site remains
+blocked for a different reason). The Bill Smith baseline guard was
+not exercised live on Dec 20 (no site reached submission). The three
+Dec 20 repairs are offline-verified with regression tests. The
+reported live count stays at the observed 1 confirmed — no repair is
+counted as a result.
 
 ### Dec 14, 2026 — sandbox-environment pass (15 sites, for comparison)
 
@@ -344,11 +395,13 @@ reports are in `results/` and final-state screenshots in `evidence/`.
 
 ## Tests
 
-Offline unit tests for the scoring/classification heuristics and CTA
-selection (no network), including the Dec 19 regression cases
-(`tests/test_contact.py` with the `tests/contact.html` fixture, and
-the confirmation-baseline case in `tests/test_heuristics.py`):
+Offline tests for the scoring/classification heuristics, CTA
+selection, and the Dec 19–20 regression cases (no network):
+`tests/test_contact.py` (CTA identity, `tests/contact.html` fixture),
+the confirmation-baseline case in `tests/test_heuristics.py`, and
+`tests/test_detection.py` (div-modal detection end-to-end against
+`tests/modal.html`, marketing-consent guard, URL-only confirmation):
 
 ```bash
-python -m pytest tests/   # 12 tests
+python -m pytest tests/   # 20 tests
 ```
